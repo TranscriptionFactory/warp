@@ -1,4 +1,5 @@
 mod box_drawing;
+mod braille;
 mod cell_glyph_cache;
 mod cell_type;
 mod unicode_placeholder;
@@ -180,6 +181,11 @@ enum NativeGlyphType {
     /// rendered as cell-filling, non-overlapping rects so adjacent cells tile
     /// with no seam.
     BoxDrawing(char),
+    /// A braille pattern (U+2800..=U+28FF), rendered as dot rects that fit the
+    /// cell exactly.
+    Braille(char),
+    /// U+23FA (BLACK CIRCLE FOR RECORD), rendered as a filled circle.
+    RecordCircle,
     UpperHalfBlock,
     PowerlineLeftHardDivider,
     PowerlineRightHardDivider,
@@ -2236,6 +2242,10 @@ fn native_glyph_for_cell(cell: &Cell) -> Option<NativeGlyphType> {
         {
             NativeGlyphType::BoxDrawing(c)
         }
+        c @ '\u{2800}'..='\u{28FF}' if FeatureFlag::BoxDrawingGlyphs.is_enabled() => {
+            NativeGlyphType::Braille(c)
+        }
+        '\u{23FA}' if FeatureFlag::BoxDrawingGlyphs.is_enabled() => NativeGlyphType::RecordCircle,
 
         // Unicode upper half block (U+2580).
         '▀' => NativeGlyphType::UpperHalfBlock,
@@ -2393,6 +2403,45 @@ fn render_native_glyph(native_glyph: NativeGlyph, ctx: &mut PaintContext, app: &
                 ctx.scene
                     .draw_rect_without_hit_recording(rect)
                     .with_background(Fill::Solid(foreground_color));
+            }
+            None
+        }
+        NativeGlyphType::Braille(c) => {
+            let scale_factor = ctx.scene.scale_factor();
+            let left = (cell_bounds.origin().x() * scale_factor).round();
+            let right = ((cell_bounds.origin().x() + cell_bounds.width()) * scale_factor).round();
+            let top = (cell_bounds.origin().y() * scale_factor).round();
+            let bottom = ((cell_bounds.origin().y() + cell_bounds.height()) * scale_factor).round();
+            for dot in braille::rects(c, right - left, bottom - top).unwrap_or_default() {
+                let rect = RectF::new(
+                    vec2f(
+                        (left + dot.origin().x()) / scale_factor,
+                        (top + dot.origin().y()) / scale_factor,
+                    ),
+                    vec2f(dot.width() / scale_factor, dot.height() / scale_factor),
+                );
+                ctx.scene
+                    .draw_rect_without_hit_recording(rect)
+                    .with_background(Fill::Solid(foreground_color));
+            }
+            None
+        }
+        NativeGlyphType::RecordCircle => {
+            let scale_factor = ctx.scene.scale_factor();
+            let cell_width = cell_bounds.width() * scale_factor;
+            let cell_height = cell_bounds.height() * scale_factor;
+            let diameter = (cell_width * 0.62).min(cell_height * 0.5).round();
+            let left = (cell_bounds.origin().x() * scale_factor + (cell_width - diameter) / 2.).round();
+            let top = (cell_bounds.origin().y() * scale_factor + (cell_height - diameter) / 2.).round();
+            if diameter > 0. {
+                let rect = RectF::new(
+                    vec2f(left / scale_factor, top / scale_factor),
+                    vec2f(diameter / scale_factor, diameter / scale_factor),
+                );
+                ctx.scene
+                    .draw_rect_without_hit_recording(rect)
+                    .with_background(Fill::Solid(foreground_color))
+                    .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)));
             }
             None
         }
