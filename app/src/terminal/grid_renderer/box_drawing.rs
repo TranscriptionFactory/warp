@@ -315,6 +315,9 @@ fn span(center: f32, weight: Weight, metrics: StrokeMetrics) -> (f32, f32) {
     }
 }
 
+/// A stroke's band paired with the crossing arm on its side, if any.
+type Stroke = ((f32, f32), Option<Weight>);
+
 /// Returns the bands of the one or two parallel strokes along an axis of
 /// `weight`, each paired with the crossing arm on that stroke's side when the
 /// stroke is one half of a double line.
@@ -324,7 +327,7 @@ fn strokes(
     low_side: Option<Weight>,
     high_side: Option<Weight>,
     metrics: StrokeMetrics,
-) -> SmallVec<[((f32, f32), Option<Weight>); 2]> {
+) -> SmallVec<[Stroke; 2]> {
     let light = metrics.light;
     match weight {
         Weight::Double => SmallVec::from_buf([
