@@ -586,6 +586,12 @@ pub fn run() -> Result<()> {
                     }
                 }
             }
+            #[cfg(unix)]
+            warp_cli::Command::Control(command) => {
+                // The client only talks to the running app's socket, so it exits
+                // without initializing the app.
+                std::process::exit(crate::control::client::run(command.clone()));
+            }
             #[cfg(not(target_family = "wasm"))]
             warp_cli::Command::Worker(warp_cli::WorkerCommand::RemoteServerProxy(args)) => {
                 init_common(&LaunchMode::RemoteServerProxy, None)?;
@@ -1443,6 +1449,11 @@ fn initialize_app(
     ctx.add_singleton_model(move |_| History::new(command_history));
 
     ctx.add_singleton_model(CustomSecretRegexUpdater::new);
+
+    #[cfg(unix)]
+    if matches!(launch_mode, LaunchMode::App { .. }) {
+        ctx.add_singleton_model(control::server::ControlServer::new);
+    }
 
     // Register initial keybindings prior to creating menus
     ai::init(ctx);

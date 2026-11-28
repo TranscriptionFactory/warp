@@ -19,6 +19,8 @@ pub mod skill;
 pub mod agent;
 pub mod completions;
 pub mod config_file;
+#[cfg(unix)]
+pub mod control;
 // OpenWarp Wave 7-2:`environment` CLI 随 cloud ambient agent 主体子系统物理删。
 pub mod json_filter;
 pub mod mcp;
@@ -371,6 +373,11 @@ pub enum Command {
     /// Print debugging information and exit.
     #[clap(long_flag = "dump-debug-info")]
     DumpDebugInfo,
+
+    /// Drive a running window through its control socket.
+    #[cfg(unix)]
+    #[command(subcommand)]
+    Control(crate::control::ControlCommand),
 }
 
 impl Command {
@@ -380,6 +387,8 @@ impl Command {
             Command::Worker(_) => false,
             Command::CommandLine(_) | Command::DumpDebugInfo => true,
             Command::Completions { .. } => true,
+            #[cfg(unix)]
+            Command::Control(_) => true,
         }
     }
 }

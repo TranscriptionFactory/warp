@@ -36,7 +36,8 @@ use super::{
     initializer::SettingsInitializer,
     language::LanguageSettings, native_preference::NativePreferenceSettings,
     network::NetworkSettings, AISettings, AccessibilitySettings, AliasExpansionSettings,
-    AppEditorSettings, AutoupdateSettings, BlockVisibilitySettings, CodeSettings, DebugSettings,
+    AppEditorSettings, AutoupdateSettings, BlockVisibilitySettings, CodeSettings, ControlSettings,
+    DebugSettings,
     EmacsBindingsSettings, FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType,
     InputModeSettings, InputSettings, PaneSettings, SameLinePromptBlockSettings, ScrollSettings,
     SelectionSettings, SshSettings, ThemeSettings, VimBannerSettings, WarpDrivePrivacySettings,
@@ -58,6 +59,7 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     BlockListSettings::register(ctx);
     BlockVisibilitySettings::register(ctx);
     DebugSettings::register(ctx);
+    ControlSettings::register(ctx);
     SessionSettings::register(ctx);
     KeysSettings::register(ctx);
     FontSettings::register(ctx);
