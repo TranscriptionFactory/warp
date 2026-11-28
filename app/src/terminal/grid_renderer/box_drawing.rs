@@ -72,7 +72,7 @@ const N: Option<Weight> = None;
 /// Stroke thicknesses derived from a box-drawing cell's nominal device-pixel size.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct StrokeMetrics {
-    light: f32,
+    pub(super) light: f32,
     heavy: f32,
 }
 
@@ -150,7 +150,7 @@ fn push_rect(rects: &mut SmallVec<[RectF; 8]>, x0: f32, y0: f32, x1: f32, y1: f3
 }
 
 /// Returns a centered device-pixel-aligned band.
-fn band(center: f32, thickness: f32) -> (f32, f32) {
+pub(super) fn band(center: f32, thickness: f32) -> (f32, f32) {
     let low = (center - thickness / 2.0).round();
     (low, low + thickness)
 }

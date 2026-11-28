@@ -2,6 +2,7 @@ mod box_drawing;
 mod braille;
 mod cell_glyph_cache;
 mod cell_type;
+mod curves;
 mod unicode_placeholder;
 
 use crate::appearance::Appearance;
@@ -186,6 +187,13 @@ enum NativeGlyphType {
     Braille(char),
     /// U+23FA (BLACK CIRCLE FOR RECORD), rendered as a filled circle.
     RecordCircle,
+    /// A rounded box-drawing corner (U+256D..=U+2570), rendered as a bordered
+    /// rect with one rounded corner whose arms meet the adjacent box-drawing
+    /// lines on the same bands.
+    RoundedCorner(char),
+    /// A box-drawing diagonal (U+2571..=U+2573) or thin powerline arrow
+    /// (U+E0B1, U+E0B3), rendered as antialiased device-pixel row runs.
+    AntialiasedStroke(char),
     UpperHalfBlock,
     PowerlineLeftHardDivider,
     PowerlineRightHardDivider,
@@ -2246,6 +2254,14 @@ fn native_glyph_for_cell(cell: &Cell) -> Option<NativeGlyphType> {
             NativeGlyphType::Braille(c)
         }
         '\u{23FA}' if FeatureFlag::BoxDrawingGlyphs.is_enabled() => NativeGlyphType::RecordCircle,
+        c @ '\u{256D}'..='\u{2570}' if FeatureFlag::BoxDrawingGlyphs.is_enabled() => {
+            NativeGlyphType::RoundedCorner(c)
+        }
+        c @ ('\u{2571}'..='\u{2573}' | '\u{e0b1}' | '\u{e0b3}')
+            if FeatureFlag::BoxDrawingGlyphs.is_enabled() =>
+        {
+            NativeGlyphType::AntialiasedStroke(c)
+        }
 
         // Unicode upper half block (U+2580).
         '▀' => NativeGlyphType::UpperHalfBlock,
@@ -2442,6 +2458,78 @@ fn render_native_glyph(native_glyph: NativeGlyph, ctx: &mut PaintContext, app: &
                     .draw_rect_without_hit_recording(rect)
                     .with_background(Fill::Solid(foreground_color))
                     .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)));
+            }
+            None
+        }
+        NativeGlyphType::RoundedCorner(c) => {
+            let scale_factor = ctx.scene.scale_factor();
+            let metrics = box_drawing::StrokeMetrics::new(
+                cell_bounds.width() * scale_factor,
+                cell_bounds.height() * scale_factor,
+            );
+            let left = (cell_bounds.origin().x() * scale_factor).round();
+            let right = ((cell_bounds.origin().x() + cell_bounds.width()) * scale_factor).round();
+            let top = (cell_bounds.origin().y() * scale_factor).round();
+            let bottom = ((cell_bounds.origin().y() + cell_bounds.height()) * scale_factor).round();
+            if let Some(corner) = curves::rounded_corner(c, right - left, bottom - top, metrics) {
+                let bounds = corner.bounds;
+                let rect = RectF::new(
+                    vec2f(
+                        (left + bounds.origin().x()) / scale_factor,
+                        (top + bounds.origin().y()) / scale_factor,
+                    ),
+                    vec2f(bounds.width() / scale_factor, bounds.height() / scale_factor),
+                );
+                let radius = Radius::Pixels(corner.radius / scale_factor);
+                let (corner_radius, border_top, border_left) = match corner.corner {
+                    curves::Corner::TopLeft => (CornerRadius::with_top_left(radius), true, true),
+                    curves::Corner::TopRight => (CornerRadius::with_top_right(radius), true, false),
+                    curves::Corner::BottomLeft => {
+                        (CornerRadius::with_bottom_left(radius), false, true)
+                    }
+                    curves::Corner::BottomRight => {
+                        (CornerRadius::with_bottom_right(radius), false, false)
+                    }
+                };
+                ctx.scene
+                    .draw_rect_without_hit_recording(rect)
+                    .with_border(Border {
+                        width: corner.thickness / scale_factor,
+                        color: Fill::Solid(foreground_color),
+                        top: border_top,
+                        left: border_left,
+                        bottom: !border_top,
+                        right: !border_left,
+                        dash: None,
+                    })
+                    .with_corner_radius(corner_radius);
+            }
+            None
+        }
+        NativeGlyphType::AntialiasedStroke(c) => {
+            let scale_factor = ctx.scene.scale_factor();
+            let metrics = box_drawing::StrokeMetrics::new(
+                cell_bounds.width() * scale_factor,
+                cell_bounds.height() * scale_factor,
+            );
+            let left = (cell_bounds.origin().x() * scale_factor).round();
+            let right = ((cell_bounds.origin().x() + cell_bounds.width()) * scale_factor).round();
+            let top = (cell_bounds.origin().y() * scale_factor).round();
+            let bottom = ((cell_bounds.origin().y() + cell_bounds.height()) * scale_factor).round();
+            let runs = curves::stroke_runs(c, right - left, bottom - top, metrics);
+            for (run, coverage) in runs.unwrap_or_default() {
+                let mut color = foreground_color;
+                color.a = ((u16::from(color.a) * u16::from(coverage) + 127) / 255) as u8;
+                let rect = RectF::new(
+                    vec2f(
+                        (left + run.origin().x()) / scale_factor,
+                        (top + run.origin().y()) / scale_factor,
+                    ),
+                    vec2f(run.width() / scale_factor, run.height() / scale_factor),
+                );
+                ctx.scene
+                    .draw_rect_without_hit_recording(rect)
+                    .with_background(Fill::Solid(color));
             }
             None
         }
