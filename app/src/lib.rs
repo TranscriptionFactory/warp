@@ -24,6 +24,8 @@ mod command_palette;
 mod completer;
 #[allow(dead_code)]
 mod context_chips;
+#[cfg(unix)]
+mod control;
 #[cfg(enable_crash_recovery)]
 mod crash_recovery;
 #[cfg(feature = "crash_reporting")]
