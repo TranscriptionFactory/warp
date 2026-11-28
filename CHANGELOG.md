@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [v2026.11.28.1] — 2026-11-28
+
+- **More box-drawing glyphs fit their cell**: Double lines, dashed lines, mixed-weight junctions, rounded corners, diagonals, braille, the `⏺` step marker, and thin powerline arrows are now drawn by the terminal itself, so tables, charts, and agent UIs no longer show seams or gaps between cells.
+- **Control the running app from a shell**: `control actions`, `control do <name>`, `control status`, and `control shot <path>` list and run actions, report windows, tabs and panes, and save a screenshot of a window. It is off by default; set `control_socket_enabled = true` under `[system]` in `settings.toml` to turn it on (macOS and Linux).
 - **File links in a plain `ssh` session no longer open local files**: Output of an `ssh` command you run yourself was checked against your own disk, so a remote path opened the local file or folder of the same name. Absolute paths in that output are now fetched from the host over `scp`; relative paths are not linked, because the remote working directory is unknown.
 
 ## [v2026.11.19.1] — 2026-11-19
