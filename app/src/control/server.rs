@@ -247,18 +247,38 @@ fn do_action(name: &str, window: Option<WindowId>, app: &mut AppContext) -> Repl
     else {
         return Reply::error(format!("unknown action: {name}"));
     };
-    let window_id = match resolve_window(window, app) {
-        Ok(window_id) => window_id,
-        Err(reply) => return reply,
+    // Actions run in a window's view, so a request that names no window while
+    // none is open gets a new one, as the app menu does.
+    let opened_window = window.is_none() && status::target_window(app).is_none();
+    let window_id = if opened_window {
+        // The new window is not yet active, so it is found by its id.
+        let existing: Vec<WindowId> = app.window_ids().collect();
+        app.dispatch_global_action("root_view:open_new", &());
+        let Some(window_id) = app.window_ids().find(|id| !existing.contains(id)) else {
+            return Reply::error("no window is open and a new one could not be opened");
+        };
+        window_id
+    } else {
+        match resolve_window(window, app) {
+            Ok(window_id) => window_id,
+            Err(reply) => return reply,
+        }
     };
-    let Some(view_id) = app
+    // The focused view's responder chain takes the action first. A window that
+    // has not been laid out yet has no such chain, so its workspace is tried
+    // next.
+    let focused_chain = app
         .focused_view_id(window_id)
-        .or_else(|| app.root_view_id(window_id))
-    else {
-        return Reply::error(format!("window {window_id} has no view"));
-    };
-    app.dispatch_typed_action_for_view(window_id, view_id, action.as_ref());
-    Reply::ok(serde_json::json!({ "dispatched": true }))
+        .zip(app.presenter(window_id))
+        .map(|(view_id, presenter)| presenter.borrow().ancestors(view_id));
+    let workspace_chain = crate::workspace::WorkspaceRegistry::as_ref(app)
+        .get(window_id, app)
+        .map(|workspace| vec![workspace.id()]);
+    let dispatched = [focused_chain, workspace_chain]
+        .into_iter()
+        .flatten()
+        .any(|chain| app.dispatch_typed_action(window_id, &chain, action.as_ref(), log::Level::Info));
+    Reply::ok(serde_json::json!({ "dispatched": dispatched, "opened_window": opened_window }))
 }
 
 #[cfg(test)]

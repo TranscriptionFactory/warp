@@ -9,13 +9,23 @@ use crate::workspace::WorkspaceRegistry;
 
 use super::protocol::{PaneStatus, Status, TabStatus, WindowStatus};
 
-/// The window a request without a window id targets: the active window, or
-/// the most recently active one while the app is in the background.
+/// The window a request without a window id targets: the active window, else
+/// the most recently active one while the app is in the background, else the
+/// newest workspace window (a restored window is neither until it is shown).
 pub(super) fn target_window(app: &AppContext) -> Option<WindowId> {
     let windows = app.windows();
     windows
         .active_window()
         .or_else(|| windows.frontmost_window_id())
+        .or_else(|| {
+            app.window_ids()
+                .filter(|window_id| {
+                    WorkspaceRegistry::as_ref(app)
+                        .get(*window_id, app)
+                        .is_some_and(|workspace| !workspace.as_ref(app).is_tab_drag_preview())
+                })
+                .max()
+        })
 }
 
 /// Reports every workspace window, paired with its id by snapshotting each
