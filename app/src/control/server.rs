@@ -19,7 +19,7 @@ use warpui::{AppContext, Entity, ModelContext, ModelSpawner, SingletonEntity, Wi
 use crate::settings::ControlSettings;
 
 use super::protocol::{ActionInfo, Reply, Request};
-use super::{socket_path, status};
+use super::{shot, socket_path, status};
 
 /// The longest request line accepted, excluding the newline.
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
@@ -171,6 +171,7 @@ async fn exchange(
         .await
         .context("could not read the request")?;
     let reply = match parse_request(&bytes) {
+        Ok(Request::Shot { path, window }) => shot::shot(path, window, &spawner).await,
         Ok(request) => spawner
             .spawn(move |_, ctx| handle_request(request, ctx))
             .await
@@ -203,7 +204,7 @@ fn handle_request(request: Request, app: &mut AppContext) -> Reply {
         Request::Actions => Reply::ok(actions(app)),
         Request::Do { name, window } => do_action(&name, window, app),
         Request::Status => Reply::ok(status::status(app)),
-        Request::Shot { path, window } => handle_shot(&path, window, app),
+        Request::Shot { .. } => Reply::error("shot is answered outside handle_request"),
     }
 }
 
@@ -225,6 +226,18 @@ fn actions(app: &AppContext) -> Vec<ActionInfo> {
     actions
 }
 
+/// The requested window, or the target window when the request names none.
+pub(super) fn resolve_window(
+    window: Option<WindowId>,
+    app: &AppContext,
+) -> Result<WindowId, Reply> {
+    match window {
+        Some(window_id) if app.window_ids().any(|id| id == window_id) => Ok(window_id),
+        Some(window_id) => Err(Reply::error(format!("unknown window: {window_id}"))),
+        None => status::target_window(app).ok_or_else(|| Reply::error("no window is open")),
+    }
+}
+
 /// Dispatches the named binding's action to the focused view of the window,
 /// as the command palette does.
 fn do_action(name: &str, window: Option<WindowId>, app: &mut AppContext) -> Reply {
@@ -234,13 +247,9 @@ fn do_action(name: &str, window: Option<WindowId>, app: &mut AppContext) -> Repl
     else {
         return Reply::error(format!("unknown action: {name}"));
     };
-    let window_id = match window {
-        Some(window_id) if app.window_ids().any(|id| id == window_id) => window_id,
-        Some(window_id) => return Reply::error(format!("unknown window: {window_id}")),
-        None => match status::target_window(app) {
-            Some(window_id) => window_id,
-            None => return Reply::error("no window is open"),
-        },
+    let window_id = match resolve_window(window, app) {
+        Ok(window_id) => window_id,
+        Err(reply) => return reply,
     };
     let Some(view_id) = app
         .focused_view_id(window_id)
@@ -250,11 +259,6 @@ fn do_action(name: &str, window: Option<WindowId>, app: &mut AppContext) -> Repl
     };
     app.dispatch_typed_action_for_view(window_id, view_id, action.as_ref());
     Reply::ok(serde_json::json!({ "dispatched": true }))
-}
-
-/// Answers [`Request::Shot`].
-fn handle_shot(_path: &Path, _window: Option<WindowId>, _app: &mut AppContext) -> Reply {
-    Reply::error("shot is not available")
 }
 
 #[cfg(test)]
