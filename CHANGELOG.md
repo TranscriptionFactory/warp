@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [v2026.12.03.1] — 2026-12-03
+
+- **Zoom and scroll images**: The image lightbox and the image file pane can now zoom in and out and scroll in both directions, so large images are no longer limited to the fitted view.
+- **More CLI agents recognized**: Grok, Kimi, Kiro, Qoder, Crush, Hermes and Swival are now detected as CLI agent sessions. `claude auth` and `codex login`/`logout` no longer count as agent sessions, so they do not get the CLI-agent toolbar.
+- **Faster Providers settings page**: Provider model lists with more than 20 models start collapsed and show 20 models per page, which keeps the page responsive for providers with hundreds of models.
+- **Secret redaction covers newer API keys**: OpenAI and Anthropic keys with the `sk-proj-`, `sk-svcacct-`, `sk-admin-` and `sk-ant-admin` prefixes, and keys with base64url bodies, are now redacted in full.
+- **Commands typed during startup are not lost**: A command entered before the shell finishes bootstrapping now waits for the final prompt instead of being dropped.
+- **Tab key behavior setting shows the right value**: Settings > Features no longer shows "User defined" when Tab is bound to opening completions or accepting autosuggestions.
+- **Less work in long agent conversations**: The agent status bar no longer adds a history subscription for each exchange, which removes one source of growing slowdown.
+- **Security updates**: `rustls` 0.23.46, `zip` 9 and `aws-smithy-json` 0.62.7 fix published advisories, including CVE-2026-18140.
+
 ## [v2026.11.28.1] — 2026-11-28
 
 - **More box-drawing glyphs fit their cell**: Double lines, dashed lines, mixed-weight junctions, rounded corners, diagonals, braille, the `⏺` step marker, and thin powerline arrows are now drawn by the terminal itself, so tables, charts, and agent UIs no longer show seams or gaps between cells.
