@@ -2686,6 +2686,8 @@ pub fn enabled_features() -> HashSet<FeatureFlag> {
         FeatureFlag::OscHyperlinks,
         #[cfg(feature = "box_drawing_glyphs")]
         FeatureFlag::BoxDrawingGlyphs,
+        #[cfg(feature = "lightbox_zoom")]
+        FeatureFlag::LightboxZoom,
         #[cfg(feature = "history_search_ranking_v2")]
         FeatureFlag::HistorySearchRankingV2,
         #[cfg(feature = "async_find")]
