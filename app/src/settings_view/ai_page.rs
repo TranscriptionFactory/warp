@@ -2380,6 +2380,17 @@ pub enum AISettingsPageAction {
     /// 设置 "快速添加" chip 行的搜索 query(子串过滤 provider name/id)。
     SetModelsDevSearchQuery(String),
 
+    /// Collapse or expand a provider's model list.
+    SetAgentProviderModelsCollapsed {
+        provider_id: String,
+        collapsed: bool,
+    },
+    /// Show the given zero-based page of a provider's model list.
+    SetAgentProviderModelsPage {
+        provider_id: String,
+        page: usize,
+    },
+
     // ----- 单条模型条目 detail panel -----
     /// 切换单条模型的 detail panel 展开/折叠状态。
     ToggleAgentProviderModelExpanded {
@@ -3099,6 +3110,7 @@ impl TypedActionView for AISettingsPageView {
                     },
                 );
                 super::agent_providers_widget::clear_expanded_models_for_provider(provider_id);
+                super::agent_providers_widget::clear_model_list_state_for_provider(provider_id);
                 self.rebuild_current_page(ctx);
             }
             AISettingsPageAction::UpdateAgentProviderName { provider_id, name } => {
@@ -3212,6 +3224,11 @@ impl TypedActionView for AISettingsPageView {
                     if let Some(p) = providers.iter_mut().find(|p| p.id == *provider_id) {
                         p.models
                             .push(crate::settings::AgentProviderModel::from_id(String::new()));
+                        // The new row is appended, so show the page that holds it.
+                        super::agent_providers_widget::reveal_model(
+                            provider_id,
+                            p.models.len() - 1,
+                        );
                     }
                     let _ = settings.agent_providers.set_value(providers, ctx);
                 });
@@ -3559,6 +3576,17 @@ impl TypedActionView for AISettingsPageView {
                 use crate::ai::agent_providers::models_dev;
                 models_dev::set_search_query(q.clone());
                 ctx.notify();
+            }
+            AISettingsPageAction::SetAgentProviderModelsCollapsed {
+                provider_id,
+                collapsed,
+            } => {
+                super::agent_providers_widget::set_models_collapsed(provider_id, *collapsed);
+                self.rebuild_current_page(ctx);
+            }
+            AISettingsPageAction::SetAgentProviderModelsPage { provider_id, page } => {
+                super::agent_providers_widget::set_models_page(provider_id, *page);
+                self.rebuild_current_page(ctx);
             }
             AISettingsPageAction::ToggleAgentProviderModelExpanded {
                 provider_id,

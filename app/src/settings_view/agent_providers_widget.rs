@@ -87,6 +87,78 @@ pub(super) fn clear_expanded_models_for_provider(provider_id: &str) {
     });
 }
 
+// ---------------------------------------------------------------------------
+// Per-provider model list view state (collapse + pagination). Process-local like
+// `EXPANDED_MODELS`. Only the visible page gets `EditorView`s, which keeps the
+// page cheap to build and render for providers with hundreds of models.
+// ---------------------------------------------------------------------------
+
+/// Models shown per page. Lists longer than one page start collapsed.
+const MODELS_PAGE_SIZE: usize = 20;
+
+#[derive(Clone, Copy, Default)]
+struct ModelListState {
+    /// `None` = the user has not toggled this provider; use the size-based default.
+    collapsed: Option<bool>,
+    page: usize,
+}
+
+std::thread_local! {
+    static MODEL_LIST_STATE: RefCell<HashMap<String, ModelListState>> = RefCell::new(HashMap::new());
+}
+
+fn model_list_state(provider_id: &str) -> ModelListState {
+    MODEL_LIST_STATE.with(|m| m.borrow().get(provider_id).copied().unwrap_or_default())
+}
+
+fn update_model_list_state(provider_id: &str, update: impl FnOnce(&mut ModelListState)) {
+    MODEL_LIST_STATE.with(|m| update(m.borrow_mut().entry(provider_id.to_string()).or_default()));
+}
+
+fn models_collapsed(provider_id: &str, model_count: usize) -> bool {
+    model_list_state(provider_id)
+        .collapsed
+        .unwrap_or(model_count > MODELS_PAGE_SIZE)
+}
+
+/// Current page, clamped to the pages that exist for `model_count` models.
+fn models_page(provider_id: &str, model_count: usize) -> usize {
+    let last_page = model_count.saturating_sub(1) / MODELS_PAGE_SIZE;
+    model_list_state(provider_id).page.min(last_page)
+}
+
+/// Model indices that get editors and are rendered: empty while collapsed,
+/// otherwise the current page.
+fn visible_model_range(provider_id: &str, model_count: usize) -> std::ops::Range<usize> {
+    if models_collapsed(provider_id, model_count) {
+        return 0..0;
+    }
+    let start = models_page(provider_id, model_count) * MODELS_PAGE_SIZE;
+    start..(start + MODELS_PAGE_SIZE).min(model_count)
+}
+
+pub(super) fn set_models_collapsed(provider_id: &str, collapsed: bool) {
+    update_model_list_state(provider_id, |state| state.collapsed = Some(collapsed));
+}
+
+pub(super) fn set_models_page(provider_id: &str, page: usize) {
+    update_model_list_state(provider_id, |state| state.page = page);
+}
+
+/// Expands the list and jumps to the page that contains `model_index`.
+pub(super) fn reveal_model(provider_id: &str, model_index: usize) {
+    update_model_list_state(provider_id, |state| {
+        state.collapsed = Some(false);
+        state.page = model_index / MODELS_PAGE_SIZE;
+    });
+}
+
+pub(super) fn clear_model_list_state_for_provider(provider_id: &str) {
+    MODEL_LIST_STATE.with(|m| {
+        m.borrow_mut().remove(provider_id);
+    });
+}
+
 /// 一条模型条目(name + id + context + output)的可编辑 view handle。
 struct ModelRow {
     name_editor: ViewHandle<EditorView>,
@@ -128,7 +200,11 @@ struct ProviderRow {
     add_header_button_state: MouseStateHandle,
     /// 5 个 ApiType chip 各自的鼠标状态。HashMap 由 chip 显示名映射。
     api_type_chip_states: RefCell<HashMap<AgentProviderApiType, MouseStateHandle>>,
-    model_rows: Vec<ModelRow>,
+    collapse_models_button_state: MouseStateHandle,
+    prev_page_button_state: MouseStateHandle,
+    next_page_button_state: MouseStateHandle,
+    /// `(model_index, row)` for the visible page only; see `visible_model_range`.
+    model_rows: Vec<(usize, ModelRow)>,
 }
 
 type ModelDraftEditorHandles = (
@@ -164,10 +240,9 @@ impl ProviderDraftEditors {
             model_editors: row
                 .model_rows
                 .iter()
-                .enumerate()
                 .map(|(idx, m)| {
                     (
-                        idx,
+                        *idx,
                         m.name_editor.clone(),
                         m.id_editor.clone(),
                         m.context_editor.clone(),
@@ -540,11 +615,10 @@ impl AgentProvidersWidget {
         });
 
         // ---- 模型行 ----
-        let model_rows: Vec<ModelRow> = provider
-            .models
-            .iter()
-            .map(|m| Self::build_model_row(m, ctx))
-            .collect();
+        let model_rows: Vec<(usize, ModelRow)> =
+            visible_model_range(&provider.id, provider.models.len())
+                .map(|idx| (idx, Self::build_model_row(&provider.models[idx], ctx)))
+                .collect();
 
         let header_rows: Vec<HeaderRow> = provider
             .extra_headers
@@ -565,6 +639,9 @@ impl AgentProvidersWidget {
             header_rows,
             add_header_button_state,
             api_type_chip_states: RefCell::new(HashMap::new()),
+            collapse_models_button_state: MouseStateHandle::default(),
+            prev_page_button_state: MouseStateHandle::default(),
+            next_page_button_state: MouseStateHandle::default(),
             model_rows,
         }
     }
@@ -684,6 +761,88 @@ impl AgentProvidersWidget {
                 ctx.dispatch_typed_action(draft_editors.to_save_then_action(app, action.clone()));
             })
             .finish()
+    }
+
+    /// `‹ Previous | 21–40 of 213 | Next ›` below a model list longer than one page.
+    fn render_models_pager(
+        provider: &AgentProvider,
+        row: &ProviderRow,
+        draft_editors: ProviderDraftEditors,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let model_count = provider.models.len();
+        let page = models_page(&provider.id, model_count);
+        let range = visible_model_range(&provider.id, model_count);
+        let last_page = model_count.saturating_sub(1) / MODELS_PAGE_SIZE;
+        let first_shown: usize = range.start + 1;
+        let last_shown: usize = range.end;
+
+        let page_button = |label: String, state: &MouseStateHandle, target: Option<usize>| {
+            let button = appearance
+                .ui_builder()
+                .button(ButtonVariant::Secondary, state.clone())
+                .with_style(UiComponentStyles {
+                    font_size: Some(appearance.ui_font_body()),
+                    padding: Some(Coords::uniform(CARD_BUTTON_PADDING)),
+                    ..Default::default()
+                })
+                .with_centered_text_label(label);
+            let Some(page) = target else {
+                return button.disabled().build().finish();
+            };
+            let draft_editors = draft_editors.clone();
+            let action = AISettingsPageAction::SetAgentProviderModelsPage {
+                provider_id: provider.id.clone(),
+                page,
+            };
+            button
+                .build()
+                .on_click(move |ctx, app, _| {
+                    ctx.dispatch_typed_action(
+                        draft_editors.to_save_then_action(app, action.clone()),
+                    );
+                })
+                .finish()
+        };
+
+        let prev_button = page_button(
+            crate::t!("settings-agent-providers-models-prev-page"),
+            &row.prev_page_button_state,
+            page.checked_sub(1),
+        );
+        let next_button = page_button(
+            crate::t!("settings-agent-providers-models-next-page"),
+            &row.next_page_button_state,
+            (page < last_page).then_some(page + 1),
+        );
+        let range_label = Text::new(
+            crate::t!(
+                "settings-agent-providers-models-page-range",
+                start = first_shown,
+                end = last_shown,
+                total = model_count
+            ),
+            appearance.ui_font_family(),
+            appearance.ui_font_size(),
+        )
+        .with_color(appearance.theme().disabled_ui_text_color().into())
+        .finish();
+
+        Container::new(
+            Flex::row()
+                .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                .with_child(prev_button)
+                .with_child(
+                    Container::new(range_label)
+                        .with_margin_left(8.)
+                        .with_margin_right(8.)
+                        .finish(),
+                )
+                .with_child(next_button)
+                .finish(),
+        )
+        .with_margin_bottom(MODEL_ROW_GAP)
+        .finish()
     }
 
     fn render_model_row(
@@ -1076,21 +1235,39 @@ impl AgentProvidersWidget {
         headers_column.add_child(add_header_button);
 
         // ---- 模型列表区 ----
-        let models_label = Container::new(
-            Text::new(
-                crate::t!(
-                    "settings-agent-providers-models-label",
-                    count = provider.models.len()
-                ),
-                appearance.ui_font_family(),
-                appearance.ui_font_size(),
-            )
-            .with_color(label_color.into())
-            .finish(),
+        let model_count = provider.models.len();
+        let models_collapsed = models_collapsed(&provider.id, model_count);
+        let models_label_text = Text::new(
+            crate::t!("settings-agent-providers-models-label", count = model_count),
+            appearance.ui_font_family(),
+            appearance.ui_font_size(),
         )
-        .with_margin_top(FIELD_LABEL_MARGIN_TOP)
-        .with_margin_bottom(FIELD_LABEL_MARGIN_BOTTOM)
+        .with_color(label_color.into())
         .finish();
+        let mut models_label_row =
+            Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
+        if model_count > 0 {
+            let collapse_button = Self::render_card_button_preserving_draft(
+                if models_collapsed { "▸" } else { "▾" },
+                row.collapse_models_button_state.clone(),
+                draft_editors.clone(),
+                AISettingsPageAction::SetAgentProviderModelsCollapsed {
+                    provider_id: provider.id.clone(),
+                    collapsed: !models_collapsed,
+                },
+                appearance,
+            );
+            models_label_row.add_child(
+                Container::new(collapse_button)
+                    .with_margin_right(MODEL_ROW_GAP)
+                    .finish(),
+            );
+        }
+        models_label_row.add_child(models_label_text);
+        let models_label = Container::new(models_label_row.finish())
+            .with_margin_top(FIELD_LABEL_MARGIN_TOP)
+            .with_margin_bottom(FIELD_LABEL_MARGIN_BOTTOM)
+            .finish();
 
         let mut models_column = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
@@ -1110,7 +1287,7 @@ impl AgentProvidersWidget {
             .with_margin_bottom(MODEL_ROW_GAP)
             .finish();
             models_column.add_child(empty_hint);
-        } else {
+        } else if !models_collapsed {
             // 表头: 显示名 | 模型 ID | 上下文 | 输出
             let dim = appearance.theme().disabled_ui_text_color();
             let header_cell = |flex: f32, label: &str| -> Box<dyn Element> {
@@ -1183,7 +1360,8 @@ impl AgentProvidersWidget {
             .finish();
             models_column.add_child(header);
 
-            for (idx, m_row) in row.model_rows.iter().enumerate() {
+            for (idx, m_row) in &row.model_rows {
+                let idx = *idx;
                 let model = match provider.models.get(idx) {
                     Some(m) => m,
                     // 极端情况:rebuild 间隙 settings 又被改了,model_rows 与 provider.models
@@ -1195,6 +1373,15 @@ impl AgentProvidersWidget {
                     idx,
                     model,
                     m_row,
+                    draft_editors.clone(),
+                    appearance,
+                ));
+            }
+
+            if model_count > MODELS_PAGE_SIZE {
+                models_column.add_child(Self::render_models_pager(
+                    provider,
+                    row,
                     draft_editors.clone(),
                     appearance,
                 ));
@@ -1684,3 +1871,7 @@ impl SettingsWidget for AgentProvidersWidget {
             .finish()
     }
 }
+
+#[cfg(test)]
+#[path = "agent_providers_widget_tests.rs"]
+mod tests;
