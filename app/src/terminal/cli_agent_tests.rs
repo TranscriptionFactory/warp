@@ -262,6 +262,16 @@ fn test_detect_known_agents() {
                 ("agent", CLIAgent::CursorCli),
                 ("goose", CLIAgent::Goose),
                 ("omp", CLIAgent::Omp),
+                ("grok", CLIAgent::Grok),
+                ("grok-build", CLIAgent::Grok),
+                ("kimi", CLIAgent::Kimi),
+                ("kimi-code", CLIAgent::Kimi),
+                ("kimicodecli", CLIAgent::Kimi),
+                ("kiro-cli", CLIAgent::Kiro),
+                ("qodercli", CLIAgent::Qoder),
+                ("crush", CLIAgent::Crush),
+                ("hermes", CLIAgent::Hermes),
+                ("swival", CLIAgent::Swival),
             ] {
                 assert_eq!(
                     CLIAgent::detect(command, None, None, ctx),
@@ -312,6 +322,21 @@ fn test_detect_no_match() {
             assert_eq!(CLIAgent::detect("ls -la", None, None, ctx), None);
             assert_eq!(CLIAgent::detect("vim", None, None, ctx), None);
             assert_eq!(CLIAgent::detect("claude_wrapper", None, None, ctx), None);
+            for command in [
+                "grokking",
+                "kimi-cli",
+                "kiro",
+                "qoder",
+                "crushed",
+                "hermes-agent",
+                "swivel",
+            ] {
+                assert_eq!(
+                    CLIAgent::detect(command, None, None, ctx),
+                    None,
+                    "unexpectedly detected {command}",
+                );
+            }
         });
     });
 }

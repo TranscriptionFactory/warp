@@ -154,6 +154,13 @@ pub enum CLIAgent {
     DeepSeek,
     Antigravity,
     Omp,
+    Grok,
+    Kimi,
+    Kiro,
+    Qoder,
+    Crush,
+    Hermes,
+    Swival,
     /// Represents an unknown/custom CLI agent matched by user-configured regex patterns.
     Unknown,
 }
@@ -176,6 +183,13 @@ impl CLIAgent {
             CLIAgent::DeepSeek => "deepseek",
             CLIAgent::Antigravity => "agy",
             CLIAgent::Omp => "omp",
+            CLIAgent::Grok => "grok",
+            CLIAgent::Kimi => "kimi",
+            CLIAgent::Kiro => "kiro-cli",
+            CLIAgent::Qoder => "qodercli",
+            CLIAgent::Crush => "crush",
+            CLIAgent::Hermes => "hermes",
+            CLIAgent::Swival => "swival",
             CLIAgent::Unknown => "",
         }
     }
@@ -184,6 +198,8 @@ impl CLIAgent {
         match self {
             CLIAgent::DeepSeek => &["deepseek-tui"],
             CLIAgent::Antigravity => &["antigravity"],
+            CLIAgent::Grok => &["grok-build"],
+            CLIAgent::Kimi => &["kimi-code", "kimicodecli"],
             _ => &[],
         }
     }
@@ -222,6 +238,13 @@ impl CLIAgent {
             CLIAgent::DeepSeek => "DeepSeek",
             CLIAgent::Antigravity => "Antigravity",
             CLIAgent::Omp => "Omp",
+            CLIAgent::Grok => "Grok",
+            CLIAgent::Kimi => "Kimi",
+            CLIAgent::Kiro => "Kiro",
+            CLIAgent::Qoder => "Qoder",
+            CLIAgent::Crush => "Crush",
+            CLIAgent::Hermes => "Hermes",
+            CLIAgent::Swival => "Swival",
             CLIAgent::Unknown => "CLI Agent",
         }
     }
@@ -243,7 +266,14 @@ impl CLIAgent {
             CLIAgent::DeepSeek => Some(Icon::DeepSeekLogo),
             CLIAgent::Antigravity => Some(Icon::AntigravityLogo),
             CLIAgent::Omp => Some(Icon::OmpLogo),
-            CLIAgent::Unknown => None,
+            CLIAgent::Grok
+            | CLIAgent::Kimi
+            | CLIAgent::Kiro
+            | CLIAgent::Qoder
+            | CLIAgent::Crush
+            | CLIAgent::Hermes
+            | CLIAgent::Swival
+            | CLIAgent::Unknown => None,
         }
     }
 
@@ -274,7 +304,14 @@ impl CLIAgent {
             CLIAgent::DeepSeek => &[SkillProvider::Agents],
             CLIAgent::Antigravity => &[SkillProvider::Agents],
             CLIAgent::Omp => &[SkillProvider::Agents],
-            CLIAgent::Unknown => &[],
+            CLIAgent::Grok
+            | CLIAgent::Kimi
+            | CLIAgent::Kiro
+            | CLIAgent::Qoder
+            | CLIAgent::Crush
+            | CLIAgent::Hermes
+            | CLIAgent::Swival
+            | CLIAgent::Unknown => &[],
         }
     }
 
@@ -317,7 +354,14 @@ impl CLIAgent {
             CLIAgent::DeepSeek => Some(DEEPSEEK_COLOR),
             CLIAgent::Antigravity => Some(ANTIGRAVITY_PURPLE),
             CLIAgent::Omp => Some(OMP_COLOR),
-            CLIAgent::Unknown => None,
+            CLIAgent::Grok
+            | CLIAgent::Kimi
+            | CLIAgent::Kiro
+            | CLIAgent::Qoder
+            | CLIAgent::Crush
+            | CLIAgent::Hermes
+            | CLIAgent::Swival
+            | CLIAgent::Unknown => None,
         }
     }
 
@@ -606,7 +650,14 @@ impl From<CLIAgent> for CLIAgentType {
             CLIAgent::DeepSeek => CLIAgentType::DeepSeek,
             CLIAgent::Antigravity => CLIAgentType::Antigravity,
             CLIAgent::Omp => CLIAgentType::Omp,
-            CLIAgent::Unknown => CLIAgentType::Unknown,
+            CLIAgent::Grok
+            | CLIAgent::Kimi
+            | CLIAgent::Kiro
+            | CLIAgent::Qoder
+            | CLIAgent::Crush
+            | CLIAgent::Hermes
+            | CLIAgent::Swival
+            | CLIAgent::Unknown => CLIAgentType::Unknown,
         }
     }
 }

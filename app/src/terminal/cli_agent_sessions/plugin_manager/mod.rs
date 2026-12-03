@@ -264,6 +264,13 @@ pub(crate) fn plugin_manager_for_with_shell(
         | CLIAgent::Goose
         | CLIAgent::Antigravity
         | CLIAgent::Omp
+        | CLIAgent::Grok
+        | CLIAgent::Kimi
+        | CLIAgent::Kiro
+        | CLIAgent::Qoder
+        | CLIAgent::Crush
+        | CLIAgent::Hermes
+        | CLIAgent::Swival
         | CLIAgent::Unknown => None,
     }
 }

@@ -135,6 +135,13 @@ fn rich_input_submit_strategy(agent: CLIAgent) -> RichInputSubmitStrategy {
         | CLIAgent::Pi
         | CLIAgent::Goose
         | CLIAgent::Omp
+        | CLIAgent::Grok
+        | CLIAgent::Kimi
+        | CLIAgent::Kiro
+        | CLIAgent::Qoder
+        | CLIAgent::Crush
+        | CLIAgent::Hermes
+        | CLIAgent::Swival
         | CLIAgent::Unknown => {
             RichInputSubmitStrategy::Inline
         }

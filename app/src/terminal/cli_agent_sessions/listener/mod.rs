@@ -95,6 +95,13 @@ fn create_handler(agent: &CLIAgent) -> Option<Box<dyn CLIAgentSessionHandler>> {
         | CLIAgent::Copilot
         | CLIAgent::CursorCli
         | CLIAgent::Goose
+        | CLIAgent::Grok
+        | CLIAgent::Kimi
+        | CLIAgent::Kiro
+        | CLIAgent::Qoder
+        | CLIAgent::Crush
+        | CLIAgent::Hermes
+        | CLIAgent::Swival
         | CLIAgent::Unknown => None,
     }
 }
