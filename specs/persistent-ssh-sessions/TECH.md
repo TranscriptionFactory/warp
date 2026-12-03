@@ -1,6 +1,8 @@
 # Persistent SSH sessions — Tech Spec
 
-Status: draft for review. Phase 1 of daemon-owned PTYs. Local persistence
+Status: design decisions approved 2026-12-03 (in-band relay, 7-day detached
+limit, Reconnect banner on relaunch, ask on pane close). Phase 1 of
+daemon-owned PTYs. Local persistence
 (shells that survive app quit on the same machine) is phase 2 and out of scope.
 The tmux wrapper is not revived.
 
@@ -101,12 +103,17 @@ New module `app/src/remote_server/pty_sessions/` (Unix only), owned by
   script the SSH wrapper sends today, so it emits `InitShell` and bootstraps
   through the relay like any SSH shell. It also gets `WARP_PTY_SESSION=<id>`.
 - **Replay buffer**: a byte ring, 8 MiB per session by default. A scanner
-  watches for `OSC 9278` hooks and records two things:
-  - the bytes of the latest `Bootstrapped` hook, kept outside the ring;
+  watches for `OSC 9278` hooks and records:
+  - the bytes of the latest `InitShell` and `Bootstrapped` hooks, kept outside
+    the ring;
   - `prompt_offset`, the stream position of the latest `Precmd`.
 - **Replay on attach** sends, in order:
-  1. the saved `Bootstrapped` hook;
+  1. the saved `InitShell` hook, then the saved `Bootstrapped` hook;
   2. everything from `prompt_offset` to the present.
+
+  Both hooks are needed. `TerminalModel::bootstrapped` returns early unless
+  `init_shell` has set `pending_session_info` first
+  (`app/src/terminal/model/terminal_model.rs:3271-3283, 3335-3388`).
 
   Blocks finished before `prompt_offset` are not resent: the app already has
   them, in the live pane or in the `blocks` table.
@@ -171,6 +178,10 @@ after `SessionConnected` (`remote_server_controller.rs:394-397`):
 - The inner shell then sends its own `InitShell`. In `Attached` state the
   controller flushes the bootstrap script straight away and does not rerun the
   binary check.
+- When resuming an existing session, the replayed `InitShell` reaches the
+  controller too. It must not write the bootstrap script: the shell is already
+  bootstrapped and may be running a command. A `Resuming` state consumes that
+  one `InitShell` and writes nothing.
 - On any failure it falls back to today's path and writes the bootstrap into
   the SSH shell.
 
@@ -230,13 +241,13 @@ sequenceDiagram
     App->>SSH: Reconnect reruns ssh host
     App->>SSH: exec warp pty-attach --session id
     Relay->>D: Attach(id)
-    D-->>App: Bootstrapped hook, then bytes from the last prompt
+    D-->>App: InitShell and Bootstrapped hooks, then bytes from the last prompt
 ```
 
 ## Testing and validation
 
 - **Unit, daemon** (`pty_sessions`): ring wraparound; hook scanner finds
-  `Precmd` and `Bootstrapped` across chunk boundaries; replay content for the
+  `InitShell`, `Bootstrapped` and `Precmd` across chunk boundaries; replay content for the
   normal and overflow cases; TTL expiry; grace timer does not start while a
   session lives (extends `server_model_tests.rs`).
 - **Unit, app**: `RemoteServerController` transitions for attach, inner
@@ -257,12 +268,14 @@ sequenceDiagram
 
 ## Risks and mitigations
 
-- **Session state on reattach is unproven.** The plan assumes that replaying
-  the `Bootstrapped` hook and then a `Precmd` puts the model back into the
-  remote session, both in a live pane and after relaunch. This was not traced
-  through `TerminalModel`. Build a throwaway prototype of exactly this before
-  the rest (step 1 below). If it fails, the fallback is for the app to
-  re-register the session explicitly from the `PtyAttached` hook.
+- **Session state on reattach is only partly traced.** Reading
+  `TerminalModel` shows `Bootstrapped` alone is ignored, so replay sends
+  `InitShell` first. Still unproven: that `plan_lifecycle_transition` accepts a
+  second `InitShell` for a session id the pane has already seen, and that the
+  `Precmd` after it lands in the right block. Build a throwaway prototype of
+  exactly this before the rest (step 1 below). If it fails, the fallback is
+  for the app to re-register the session explicitly from the `PtyAttached`
+  hook.
 - **Daemon upgrade ends sessions.** A new app version reinstalls the binary
   and replaces the daemon. Phase 1: if the daemon reports live sessions, the
   app warns before updating and offers to keep using the old daemon for
@@ -280,7 +293,7 @@ sequenceDiagram
 ## Implementation order
 
 1. Prototype: daemon PTY, relay, hard-coded attach, replay of
-   `Bootstrapped` + last prompt. Answers the first risk.
+   `InitShell` + `Bootstrapped` + last prompt. Answers the first risk.
 2. Daemon `pty_sessions`, `pty.sock`, relay subcommand, lifetime change.
 3. Proto control messages and version field.
 4. Controller attach path behind the flag, with fallback.
