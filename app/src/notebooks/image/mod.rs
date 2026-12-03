@@ -1,16 +1,23 @@
 //! Read-only image viewer pane contents. Renders a local image fit-to-pane via the warpui
-//! `Image` element. Mirrors the markdown `FileNotebookView`, but without the rich-text editor,
+//! `Image` element, or in a zoomable viewport when `FeatureFlag::LightboxZoom` is on. Mirrors the markdown `FileNotebookView`, but without the rich-text editor,
 //! workflow, or link machinery — an image emits nothing and only needs to be displayed.
 
 use std::{
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 
+use pathfinder_geometry::vector::{vec2f, Vector2F};
+use ui_components::lightbox::viewport::{ImageViewport, ViewportState, ZoomControls};
+use warp_core::features::FeatureFlag;
 use warpui::{
     accessibility::{AccessibilityContent, WarpA11yRole},
-    assets::asset_cache::{AssetCache, AssetSource},
-    elements::{Align, CacheOption, DispatchEventResult, Empty, EventHandler, Image, Text},
+    assets::asset_cache::{AssetCache, AssetSource, AssetState},
+    elements::{
+        Align, CacheOption, ChildAnchor, DispatchEventResult, Empty, EventHandler, Image,
+        OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Stack, Text,
+    },
     image_cache::ImageType,
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
 };
@@ -37,6 +44,9 @@ pub struct ImageViewerView {
     source: Option<AssetSource>,
     pane_configuration: ModelHandle<PaneConfiguration>,
     focus_handle: Option<PaneFocusHandle>,
+    /// Zoom level and scroll position of the open image.
+    viewport: ViewportState,
+    zoom_controls: ZoomControls,
 }
 
 #[derive(Debug, Clone)]
@@ -69,6 +79,34 @@ impl ImageViewerView {
             source: None,
             pane_configuration,
             focus_handle: None,
+            viewport: ViewportState::default(),
+            zoom_controls: ZoomControls::default(),
+        }
+    }
+
+    /// Shows `source` fitted to the pane and re-renders once its bytes have loaded, which is
+    /// when its native size becomes known.
+    fn set_source(&mut self, source: AssetSource, ctx: &mut ViewContext<Self>) {
+        self.viewport.reset();
+        let asset_cache = AssetCache::as_ref(ctx);
+        if let AssetState::Loading { handle } = asset_cache.load_asset::<ImageType>(source.clone())
+            && let Some(future) = handle.when_loaded(asset_cache)
+        {
+            ctx.spawn(future, |_me, (), ctx| ctx.notify());
+        }
+        self.source = Some(source);
+    }
+
+    /// The native pixel size of `source` once loaded, or `None` when zoom is disabled.
+    fn zoomable_native_size(source: &AssetSource, app: &AppContext) -> Option<Vector2F> {
+        if !FeatureFlag::LightboxZoom.is_enabled() {
+            return None;
+        }
+        match AssetCache::as_ref(app).load_asset::<ImageType>(source.clone()) {
+            AssetState::Loaded { data } => data
+                .image_size()
+                .map(|size| vec2f(size.x() as f32, size.y() as f32)),
+            _ => None,
         }
     }
 
@@ -83,10 +121,13 @@ impl ImageViewerView {
         self.pane_configuration.update(ctx, |pane_config, ctx| {
             pane_config.set_title(Self::title_for(&local_path), ctx);
         });
-        self.source = Some(AssetSource::LocalFile {
-            path: local_path.to_string_lossy().into_owned(),
-            content_version: None,
-        });
+        self.set_source(
+            AssetSource::LocalFile {
+                path: local_path.to_string_lossy().into_owned(),
+                content_version: None,
+            },
+            ctx,
+        );
         self.path = Some(local_path);
 
         ctx.notify();
@@ -129,7 +170,7 @@ impl ImageViewerView {
 
         self.remote_name = Some(name);
         self.loading = false;
-        self.source = Some(AssetSource::Raw { id: asset_id });
+        self.set_source(AssetSource::Raw { id: asset_id }, ctx);
         ctx.notify();
         ctx.emit(ImageViewerEvent::Opened);
     }
@@ -199,8 +240,23 @@ impl View for ImageViewerView {
             .finish()
         };
 
-        let body: Box<dyn Element> = match &self.source {
-            Some(source) => {
+        let native_size = self
+            .source
+            .as_ref()
+            .and_then(|source| Self::zoomable_native_size(source, app));
+
+        let body: Box<dyn Element> = match (&self.source, native_size) {
+            (Some(source), Some(native_size)) => ImageViewport::new(
+                appearance,
+                source.clone(),
+                native_size,
+                self.viewport.clone(),
+            )
+            .on_image_click(Rc::new(|ctx| {
+                ctx.dispatch_typed_action(ImageViewerAction::Focus);
+            }))
+            .finish(),
+            (Some(source), None) => {
                 // Model the Image-element usage on `ui_components/src/lightbox.rs`: contain to
                 // fit-to-pane (preserving aspect ratio), with a loading element shown until the
                 // bytes decode. The pane wraps us in a `Shrinkable`, so `contain` fills the pane.
@@ -210,16 +266,31 @@ impl View for ImageViewerView {
                     .finish()
             }
             // 远端图片在抓取字节期间还没有 source —— 先显示 loading 占位。
-            None if self.loading => loading_element(),
-            None => Empty::new().finish(),
+            (None, _) if self.loading => loading_element(),
+            (None, _) => Empty::new().finish(),
         };
 
-        EventHandler::new(Align::new(body).finish())
+        let content = EventHandler::new(Align::new(body).finish())
             .on_left_mouse_down(|ctx, _, _| {
                 ctx.dispatch_typed_action(ImageViewerAction::Focus);
                 DispatchEventResult::StopPropagation
             })
-            .finish()
+            .finish();
+        if native_size.is_none() {
+            return content;
+        }
+
+        let mut stack = Stack::new().with_child(content);
+        stack.add_positioned_child(
+            self.zoom_controls.render(appearance, &self.viewport),
+            OffsetPositioning::offset_from_parent(
+                vec2f(0., -12.),
+                ParentOffsetBounds::Unbounded,
+                ParentAnchor::BottomMiddle,
+                ChildAnchor::BottomMiddle,
+            ),
+        );
+        stack.finish()
     }
 }
 

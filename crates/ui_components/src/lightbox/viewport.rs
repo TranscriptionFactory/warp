@@ -16,8 +16,13 @@ use warpui::prelude::*;
 use warpui::units::IntoPixels;
 use warpui::{AfterLayoutContext, LayoutContext, PaintContext, SizeConstraint};
 
+use crate::{Component, Options as _, button};
+
+/// Called with the event context when the image itself is clicked.
+pub type ImageClickHandler = Rc<dyn Fn(&mut EventContext)>;
+
 #[derive(Clone)]
-pub(super) struct ViewportState {
+pub struct ViewportState {
     zoom: Rc<Cell<f32>>,
     viewport_size: Rc<Cell<Vector2F>>,
     fitted_size: Rc<Cell<Vector2F>>,
@@ -38,13 +43,13 @@ impl Default for ViewportState {
 }
 
 impl ViewportState {
-    pub(super) fn reset(&self) {
+    pub fn reset(&self) {
         self.zoom.set(1.);
         self.horizontal.scroll_to(0.into_pixels());
         self.vertical.scroll_to(0.into_pixels());
     }
 
-    pub(super) fn zoom_by(&self, factor: f32) {
+    pub fn zoom_by(&self, factor: f32) {
         let old_zoom = self.zoom.get();
         let zoom = (old_zoom * factor).clamp(1., 32.);
         let viewport = self.viewport_size.get();
@@ -66,18 +71,19 @@ impl ViewportState {
     }
 }
 
-pub(super) struct ImageViewport {
+pub struct ImageViewport {
     source: AssetSource,
     native_size: Vector2F,
     state: ViewportState,
     nonactive_scrollbar_thumb_background: Fill,
     active_scrollbar_thumb_background: Fill,
     scrollbar_track_background: Fill,
+    on_image_click: Option<ImageClickHandler>,
     child: Option<Box<dyn Element>>,
 }
 
 impl ImageViewport {
-    pub(super) fn new(
+    pub fn new(
         appearance: &Appearance,
         source: AssetSource,
         native_size: Vector2F,
@@ -92,8 +98,55 @@ impl ImageViewport {
             active_scrollbar_thumb_background: theme.active_ui_detail().into(),
             // An opaque track keeps theme-colored thumbs visible over arbitrary image backgrounds.
             scrollbar_track_background: theme.surface_2().into(),
+            on_image_click: None,
             child: None,
         }
+    }
+
+    /// Runs `handler` on a left click on the image. The click never propagates further.
+    pub fn on_image_click(mut self, handler: ImageClickHandler) -> Self {
+        self.on_image_click = Some(handler);
+        self
+    }
+}
+
+/// The minus, Fit and plus buttons that drive a [`ViewportState`].
+#[derive(Default)]
+pub struct ZoomControls {
+    zoom_in_button: button::Button,
+    zoom_out_button: button::Button,
+    fit_button: button::Button,
+}
+
+impl ZoomControls {
+    pub fn render(&self, appearance: &Appearance, viewport: &ViewportState) -> Box<dyn Element> {
+        let mut controls = Flex::row().with_spacing(8.);
+        for (button, label, factor) in [
+            (&self.zoom_out_button, "−", Some(0.8)),
+            (&self.fit_button, "Fit", None),
+            (&self.zoom_in_button, "+", Some(1.25)),
+        ] {
+            let viewport = viewport.clone();
+            controls.add_child(button.render(
+                appearance,
+                button::Params {
+                    content: button::Content::Label(label.into()),
+                    theme: &button::themes::Secondary,
+                    options: button::Options {
+                        on_click: Some(Box::new(move |ctx, _, _| {
+                            if let Some(factor) = factor {
+                                viewport.zoom_by(factor);
+                            } else {
+                                viewport.reset();
+                            }
+                            ctx.notify();
+                        })),
+                        ..button::Options::default(appearance)
+                    },
+                },
+            ));
+        }
+        controls.finish()
     }
 }
 
@@ -119,8 +172,14 @@ impl Element for ImageViewport {
         .with_width(image_size.x())
         .with_height(image_size.y())
         .finish();
+        let on_image_click = self.on_image_click.clone();
         let image = EventHandler::new(image)
-            .on_left_mouse_down(|_, _, _| DispatchEventResult::StopPropagation)
+            .on_left_mouse_down(move |ctx, _, _| {
+                if let Some(on_image_click) = &on_image_click {
+                    on_image_click(ctx);
+                }
+                DispatchEventResult::StopPropagation
+            })
             .finish();
         let state = self.state.clone();
         let image = EventHandler::new(

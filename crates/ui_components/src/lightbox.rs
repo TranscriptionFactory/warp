@@ -12,8 +12,8 @@ use warpui::{
 
 use crate::{Component, Options as _, button};
 
-mod viewport;
-use viewport::{ImageViewport, ViewportState};
+pub mod viewport;
+use viewport::{ImageViewport, ViewportState, ZoomControls};
 
 /// Padding between the scrim edge and the image.
 const SCRIM_PADDING: f32 = 48.;
@@ -66,9 +66,7 @@ pub struct Lightbox {
     close_button: button::Button,
     prev_button: button::Button,
     next_button: button::Button,
-    zoom_in_button: button::Button,
-    zoom_out_button: button::Button,
-    fit_button: button::Button,
+    zoom_controls: ZoomControls,
     viewport: ViewportState,
 }
 
@@ -231,34 +229,8 @@ impl Component for Lightbox {
         // Stack the scrim, close button, and optional navigation arrows.
         let mut content = Stack::new().with_child(scrim);
         if zoom_enabled && params.current_image_native_size.is_some() {
-            let mut controls = Flex::row().with_spacing(8.);
-            for (button, label, factor) in [
-                (&self.zoom_out_button, "−", Some(0.8)),
-                (&self.fit_button, "Fit", None),
-                (&self.zoom_in_button, "+", Some(1.25)),
-            ] {
-                let viewport = self.viewport.clone();
-                controls.add_child(button.render(
-                    appearance,
-                    button::Params {
-                        content: button::Content::Label(label.into()),
-                        theme: &button::themes::Secondary,
-                        options: button::Options {
-                            on_click: Some(Box::new(move |ctx, _, _| {
-                                if let Some(factor) = factor {
-                                    viewport.zoom_by(factor);
-                                } else {
-                                    viewport.reset();
-                                }
-                                ctx.notify();
-                            })),
-                            ..button::Options::default(appearance)
-                        },
-                    },
-                ));
-            }
             content.add_positioned_child(
-                controls.finish(),
+                self.zoom_controls.render(appearance, &self.viewport),
                 OffsetPositioning::offset_from_parent(
                     vec2f(0., -12.),
                     ParentOffsetBounds::Unbounded,
