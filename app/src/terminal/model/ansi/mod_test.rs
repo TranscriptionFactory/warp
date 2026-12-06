@@ -851,6 +851,34 @@ fn parse_sourced_rc_file_hook_with_uname() {
     }
 }
 
+/// The rc-file snippet runs in every terminal, so it ends with the standard `ESC \` terminator.
+#[test]
+fn parse_sourced_rc_file_hook_ended_by_esc_backslash() {
+    let rc_file_hook =
+        r#"{"hook": "SourcedRcFileForWarp", "value": { "shell": "bash", "uname": "Linux" }}"#;
+    let bytes = [
+        UNENCODED_JSON_DCS_START,
+        &Vec::from(rc_file_hook.as_bytes()),
+        &[0x1b, b'\\'],
+    ]
+    .concat();
+
+    let (_, handler) = parse_bytes(&bytes);
+
+    assert_eq!(handler.d_proto_hooks.len(), 1);
+    match handler.d_proto_hooks.first().unwrap() {
+        DProtoHook::SourcedRcFileForWarp { value } => assert_eq!(
+            *value,
+            SourcedRcFileForWarpValue {
+                shell: "bash".to_owned(),
+                uname: Some("Linux".to_owned()),
+                tmux: None,
+            }
+        ),
+        _ => panic!("incorrect dcs value"),
+    }
+}
+
 #[test]
 fn parse_osc8_hyperlink_open() {
     let _guard = FeatureFlag::OscHyperlinks.override_enabled(true);
