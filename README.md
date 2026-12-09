@@ -10,7 +10,8 @@ OpenWarp is a community fork of [Warp](https://github.com/warpdotdev/warp) that
 **strips Warp's mandatory cloud dependency** while preserving the full Warp
 terminal experience. It opens up the AI provider layer, lets you plug in any
 third-party CLI agent, ships a built-in SSH host manager with remote file
-browsing and code review, and fixes a number of upstream rendering issues —
+browsing, remote file links and code review, and fixes a number of upstream
+rendering issues —
 all while keeping every credential, conversation, and agent history on your
 own machine.
 
@@ -61,28 +62,37 @@ These are net-new capabilities OpenWarp adds on top of the fork:
 - **Remote Markdown preview** — toggle rendered Markdown preview for files on
   remote hosts, just like local files.
 - **In-app image viewer** — open images (PNG, JPEG, GIF, SVG, WebP) directly in
-  the terminal. Works on both local and remote files via SFTP.
+  the terminal, with zoom and two-axis scrolling. Works on local files and on
+  remote files, from the SFTP browser or a clicked link.
 - **Per-window themes** — set a different theme per window; theme preview applies
   only to the active window.
 - **Kitty graphics protocol** — inline images on macOS and Linux, including
-  Unicode placeholders (images survive tmux and zellij) and animation.
+  Unicode placeholders (images survive tmux and zellij), animation and
+  placement crops.
 - **SSH-aware splits** — splitting a pane in an SSH session opens the new pane on
   the same host, in the same remote directory, the way a tmux split does.
-- **Remote file links and search** — paths printed by Claude Code, Codex and other
-  tools in an SSH session are clickable and open in the remote editor; the command
+- **File links over SSH, and remote search** — Cmd+click a path or `file://`
+  hyperlink that Claude Code, Codex or another tool prints in an SSH session and
+  the remote file opens in the app, as a local path does: text in the remote
+  editor, Markdown in the rendered preview, images in the image viewer. A plain
+  `ssh` session fetches the file over `scp` and opens a local copy. The command
   palette searches files on the remote host.
 - **Local multi-agent orchestration** — BYOP agents can launch Warp, Claude Code,
   Codex and OpenCode child agents in hidden local panes, with a Run/Cancel
   confirmation and live child status. No cloud runner involved.
 - **Security hardening** — SSRF guards on webfetch and MCP OAuth discovery, shell
-  escaping fixes, and an MCP client that does not send credentials to redirect
-  targets.
+  escaping fixes, an MCP client that does not send credentials to redirect
+  targets, and an SFTP browser that checks host keys against `known_hosts`.
+- **On-device voice input** — Whisper transcribes your speech on your machine
+  (Metal on Apple Silicon, CPU elsewhere), so audio stays local. Bind it to any
+  shortcut.
 - **Third-party CLI agents** — bring any CLI agent into the Warp Block model.
   First-class adapters for:
   - **DeepSeek-TUI** (completion notifications, text-notification mapping,
     input-restore plumbing all wired up)
   - **Google Antigravity** (`agy`) — native support
   - **Codex CLI**, **Claude Code**, and other mainstream CLI agents
+  - Session detection for Grok, Kimi, Kiro, Qoder, Crush, Hermes and Swival
   - Unified routing through OSC9 / OSC777 into OpenWarp's notification center
 - **BYOP across many providers** — 6 native protocols (OpenAI / OpenAIResp /
   Anthropic / Gemini / Ollama / DeepSeek) explicitly bound; any OpenAI-compatible
@@ -140,7 +150,7 @@ one click — the experience is identical to Warp, but every layer is yours.
 - **Remote code review** — diff viewer and review panel on remote SSH repos
 - **Remote Markdown preview** — rendered preview toggle for remote files
 - **In-app image viewer** — open local and remote images (PNG/JPEG/GIF/SVG/WebP)
-  directly in the terminal
+  directly in the terminal, with zoom and two-axis scrolling
 - **Per-window themes** — independent theme per window, with non-disruptive preview
 - **SSE streaming** — incremental block rendering identical to Warp's first-party path
 - **18 local tools** — shell / read / edit / search / mcp / drive docs / skills / ask,
@@ -161,7 +171,15 @@ one click — the experience is identical to Warp, but every layer is yours.
 - **Onkey** — keyboard remapping for custom keybindings
 - **Prompt caching** — Anthropic cache breakpoints and a stable OpenAI cache key
   on every request
-- **OSC 8 hyperlinks** — link text from programs keeps its target; Cmd+click opens it
+- **OSC 8 hyperlinks** — link text from programs keeps its target; Cmd+click opens
+  it, and a `file://` link printed in an SSH session opens the remote file
+- **Native glyph drawing** — the terminal draws box-drawing, braille and powerline
+  glyphs itself, so tables and TUIs show no seams; bundled Hack Nerd Font Mono
+  renders TUI file icons with no font install
+- **On-device voice input** — Whisper through Candle; audio stays on your machine
+- **Control CLI** — `control actions` / `do` / `status` / `shot` run actions, report
+  windows, tabs and panes, and save a screenshot of the running app (off by
+  default; macOS and Linux)
 - **Async terminal find and ranked history** — search scrollback without blocking;
   history search ranks by recency, session and exit status
 - **In-app update check** — checks GitHub Releases for new builds
@@ -195,7 +213,7 @@ Pre-built binaries for every release are on the
 | Debian / Ubuntu | `openwarp_<version>_amd64.deb` |
 | Fedora / RHEL 8+ | `openwarp-<version>.x86_64.rpm` |
 | Windows x64 | `OpenWarpSetup.exe` |
-| Headless CLI (macOS / Linux, x86_64 + aarch64) | `openwarp-<os>-<arch>.tar.gz` |
+| Headless CLI (macOS arm64; Linux x86_64 + aarch64) | `openwarp-<os>-<arch>.tar.gz` |
 
 - **AppImage**: `chmod +x OpenWarp-x86_64.AppImage && ./OpenWarp-x86_64.AppImage`
 - **deb / rpm**: `sudo apt install ./openwarp_*_amd64.deb` · `sudo dnf install ./openwarp-*.x86_64.rpm`
@@ -317,9 +335,9 @@ first-class Block with notification routing through OpenWarp's notification cent
 If you maintain a CLI agent or a terminal-adjacent tool and want similar
 first-class integration, open an issue — we are happy to wire more partners in.
 
-## Migrating from OpenWarp or Warp
+## Migrating from Zap or Warp
 
-If you used this project under its earlier **OpenWarp** branding, or are coming
+If you used this project under its earlier **Zap** branding, or are coming
 from upstream **Warp**, see
 [docs/migrate-from-warp.md](docs/migrate-from-warp.md) to bring your settings
 across.

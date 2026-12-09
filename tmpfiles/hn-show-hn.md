@@ -15,6 +15,11 @@ native protocols (OpenAI Chat and Responses, Anthropic, Gemini, DeepSeek,
 Ollama) plus any OpenAI-compatible proxy. Your keys go in the OS keychain,
 and conversations and agent history stay on your machine.
 
+We changed the terminal too. In an SSH session, file links, the Markdown
+and image viewers, and the code-review panel work on the remote host as
+they do on your laptop. Inline images render through the kitty graphics
+protocol.
+
 Lineage: Warp, Inc. open-sourced their client. zerx-lab forked it to open
 up the provider layer; you may remember that fork from
 https://news.ycombinator.com/item?id=47970622. This repo forks the zerx-lab
@@ -28,17 +33,31 @@ What we added since that post:
   static CLI tarballs including aarch64), and Windows. The app checks
   GitHub Releases for updates.
 
-- We delete cloud code paths instead of switching them off. Billing,
-  referral, cloud sync, and the cloud-agent subsystems are gone.
+- File links work over SSH. Cmd+click a path in an SSH session and the
+  file opens in the app, as a local path does: text in an editor, Markdown
+  in the rendered preview, images in a viewer that zooms and scrolls. That
+  covers the paths Claude Code and Codex print and the file:// hyperlinks
+  agent TUIs emit. With OpenWarp's helper on the host, the editor edits
+  the remote file. Without it, in a plain ssh session with key auth, a
+  click on an absolute path fetches the file over scp and opens a local
+  copy.
 
-- You can edit the system prompt, a minijinja template. Upstream assembles
-  its prompt server-side. Anthropic requests carry cache breakpoints and
-  OpenAI requests carry a stable cache key, so repeated context costs you
-  less.
+- The rest of SSH: splitting a pane opens the new pane on the same host
+  and directory, like a tmux split. The command palette searches remote
+  files. The code-review panel diffs, commits, pushes, and opens PRs
+  against a remote repo. zerx-lab built the SSH host manager and SFTP
+  browser.
 
-- Kitty graphics protocol on macOS and Linux, with Unicode placeholders
-  (images survive tmux and zellij), animation, and placement crops, so an
-  image a TUI crops while you scroll keeps its shape.
+- Kitty graphics protocol on macOS and Linux: direct, file, and
+  shared-memory transmission, Unicode placeholders (images survive tmux
+  and zellij), animation, and placement crops, so an image a TUI crops
+  while you scroll keeps its shape. We have not implemented relative
+  placements or frames that composite onto an earlier frame.
+
+- The terminal draws rounded corners, diagonals, braille, and powerline
+  arrows itself, on top of upstream's seamless box drawing, so tables and
+  agent UIs show no gaps between cells. A bundled Nerd Font renders the
+  file icons in yazi and superfile with no font install.
 
 - Voice input runs on your machine. Upstream sends audio to a cloud
   service; we run Whisper through Candle, a Rust ML framework, on Metal on
@@ -46,17 +65,22 @@ What we added since that post:
   clip in under 2 seconds. You download the model once, on first use, and
   your audio stays local.
 
-- SSH: splitting a pane in an SSH session opens the new pane on the same
-  host and directory, like a tmux split. Click a path that Claude Code or
-  Codex printed on the remote and it opens in-app; the command palette
-  searches remote files. In plain SSH sessions with key auth, a file link
-  fetches the file over scp and opens a local copy. The code-review panel diffs, commits, pushes, and
-  opens PRs against a remote repo. zerx-lab built the SSH host manager
-  and SFTP browser.
+- You can edit the system prompt, a minijinja template. Upstream assembles
+  its prompt server-side. Anthropic requests carry cache breakpoints and
+  OpenAI requests carry a stable cache key, so repeated context costs you
+  less.
+
+- We delete cloud code paths instead of switching them off. Billing,
+  referral, cloud sync, and the cloud-agent subsystems are gone.
+
+- A control subcommand drives the running app from a shell: it lists and
+  runs actions, reports windows, tabs, and panes, and saves a screenshot
+  of a window. You turn it on in settings.toml (macOS and Linux).
 
 - Security: SSRF guards on webfetch and MCP OAuth discovery, shell-escaping
-  fixes, and an MCP client that refuses to forward your credentials to
-  redirect targets.
+  fixes, an MCP client that refuses to forward your credentials to
+  redirect targets, and an SFTP browser that checks the host key against
+  known_hosts before it sends credentials.
 
 What we keep from upstream:
 
@@ -64,7 +88,7 @@ What we keep from upstream:
   palette, keybindings. Claude Code, Codex, and other CLI agents run inside
   the block model.
 
-- We cherry-pick from Warp's repo. The latest round brought OSC 8
+- We cherry-pick from Warp's repo. Recent rounds brought OSC 8
   hyperlinks, async scrollback search, history search ranked by recency
   and exit status, box-drawing glyphs without seams, and recovery when a
   shell drops its command-completion hook.
@@ -124,11 +148,16 @@ In practice:
   client refuses redirects, and OAuth discovery blocks loopback and
   private addresses.
 - **CLI agents run in the terminal UI.** Claude Code, Codex, and others run
-  inside Warp's block model. The terminal supports the kitty graphics
-  protocol on macOS and Linux, so tools that draw images inline work.
-- **Remote boxes are covered.** A built-in SSH host manager and SFTP
-  browser, plus a code-review panel that diffs, commits, pushes, and opens
-  PRs on the remote host. File links in plain SSH sessions open over scp.
+  inside Warp's block model, and OpenWarp also detects Grok, Kimi, Kiro,
+  Qoder, Crush, Hermes, and Swival sessions. Cmd+click a file path an
+  agent prints and the file opens in the app. The terminal supports the
+  kitty graphics protocol on macOS and Linux, so tools that draw images
+  inline work.
+- **Your GPU box is covered.** Cmd+click works over SSH: a path or
+  `file://` link an agent prints on a remote host opens the remote file,
+  with Markdown and images in their viewers. You also get an SSH host
+  manager, an SFTP browser, and a code-review panel that diffs, commits,
+  pushes, and opens PRs on the remote host.
 
 Binary releases cover macOS (Apple Silicon), Linux (AppImage/deb/rpm), and
 Windows.
@@ -158,17 +187,24 @@ and cloud dependency stripped out. It keeps Warp's terminal fundamentals
   any OpenAI-compatible endpoint, or Ollama for local models.
 - Kitty graphics protocol on macOS and Linux, including Unicode
   placeholders (images work through tmux), animation, and placement crops
+- Cmd+click a file path or `file://` hyperlink to open the file in-app, on
+  your machine or in an SSH session; plain `ssh` sessions fetch it over scp
+- In-app image viewer (zoom, two-axis scroll) and Markdown preview, for
+  local and remote files
+- Box-drawing, braille, and powerline glyphs the terminal draws itself,
+  plus a bundled Nerd Font for file icons in yazi and superfile
 - On-device voice input with Whisper; your audio stays on your machine
 - Built-in SSH host manager (with tmux integration) and SFTP file browser
-- File links in plain SSH sessions open over scp
 - Code-review panel that diffs, commits, pushes, and opens PRs on remote
   hosts over SSH
-- In-app image viewer and Markdown preview, local and over SFTP
 - Drag a tab onto a pane to split it, move a pane to its own tab, drag
   tabs between windows
 - Per-window themes; Warp's blocks, workflows, and keybindings preserved
+- A `control` subcommand that scripts the running app: run actions, list
+  windows, tabs, and panes, save a screenshot (off by default)
 - Security fixes: SSRF guards on webfetch and MCP OAuth discovery, shell
-  escaping, and no MCP credentials sent to redirect targets
+  escaping, no MCP credentials sent to redirect targets, and SFTP host-key
+  checks against `known_hosts`
 - OSC 8 hyperlinks, async scrollback search, ranked history search
 - Fixes ported from Warp's repo on a regular cadence
 - Binaries for macOS/Linux/Windows: https://github.com/TranscriptionFactory/warp/releases

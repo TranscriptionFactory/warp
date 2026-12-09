@@ -8,8 +8,8 @@
 
 OpenWarp 是 [Warp](https://github.com/warpdotdev/warp) 的社区分支,在保留完整
 Warp 终端体验的同时,**剥离了 Warp 对云端的强制依赖**。它完全开放 AI provider
-层,支持接入任意第三方 CLI Agent,内置 SSH 主机管理器、远程文件浏览与远程
-code review,并修复了一系列上游渲染问题 —— 所有凭证、会话与 Agent 历史都只保留
+层,支持接入任意第三方 CLI Agent,内置 SSH 主机管理器、远程文件浏览、远程文件
+链接与远程 code review,并修复了一系列上游渲染问题 —— 所有凭证、会话与 Agent 历史都只保留
 在你自己的机器上。
 
 [下载](https://github.com/TranscriptionFactory/warp/releases/latest) · [English](./README.md) · [日本語](./README.ja.md) · [上游 Warp](https://www.warp.dev)
@@ -56,22 +56,28 @@ code review,并修复了一系列上游渲染问题 —— 所有凭证、会话
   内 review 远程仓库的改动、stage hunk、浏览 diff。
 - **远程 Markdown 预览** —— 远程主机上的文件同样可以切换渲染后的 Markdown 预览。
 - **应用内图片查看器** —— 在终端中直接打开图片(PNG、JPEG、GIF、SVG、WebP),
-  本地文件与 SFTP 远程文件均可。
+  支持缩放与双向滚动。本地文件可用,从 SFTP 浏览器或点击链接打开的远程文件
+  也可用。
 - **按窗口主题** —— 每个窗口设置不同主题;主题预览只作用于当前窗口。
 - **Kitty 图形协议** —— macOS 与 Linux 上的内联图片,支持 Unicode 占位符
-  (图片可穿过 tmux 与 zellij 显示)与动画。
+  (图片可穿过 tmux 与 zellij 显示)、动画与放置裁剪。
 - **感知 SSH 的分屏** —— 在 SSH 会话中拆分窗格时,新窗格连到同一主机、同一远端
   目录,与 tmux 分屏一致。
-- **远端文件链接与搜索** —— SSH 会话中 Claude Code、Codex 等工具输出的路径可点击,
-  在远端编辑器中打开;命令面板可搜索远端主机上的文件。
+- **SSH 文件链接与远端搜索** —— 在 SSH 会话中 Cmd+点击 Claude Code、Codex 等工具
+  输出的路径或 `file://` 超链接,远端文件会像本地路径一样在应用内打开:文本进
+  远端编辑器,Markdown 进渲染预览,图片进图片查看器。普通 `ssh` 会话通过 `scp`
+  取回文件并打开本地副本。命令面板可搜索远端主机上的文件。
 - **本地多 Agent 编排** —— BYOP Agent 可在隐藏的本地窗格中启动 Warp、Claude Code、
   Codex、OpenCode 子 Agent,带运行/取消确认卡片与实时子任务状态,不依赖云端。
 - **安全加固** —— webfetch 与 MCP OAuth 发现的 SSRF 防护、shell 转义修复;
-  MCP 客户端不再把凭据发给重定向目标。
+  MCP 客户端不再把凭据发给重定向目标;SFTP 浏览器按 `known_hosts` 校验主机密钥。
+- **本机语音输入** —— Whisper 在你的机器上转写语音(Apple Silicon 用 Metal,
+  其他平台用 CPU),音频不离开本机。可绑定任意快捷键。
 - **第三方 CLI Agent** —— 把任意 CLI Agent 纳入 Warp Block 模型。一等公民适配:
   - **DeepSeek-TUI**(完成通知、文本通知映射、输入恢复全部打通)
   - **Google Antigravity**(`agy`)—— 原生支持
   - **Codex CLI**、**Claude Code** 及其他主流 CLI Agent
+  - 识别 Grok、Kimi、Kiro、Qoder、Crush、Hermes、Swival 会话
   - 通过 OSC9 / OSC777 统一路由到 OpenWarp 的通知中心
 - **多 provider BYOP** —— 6 种原生协议(OpenAI / OpenAIResp / Anthropic /
   Gemini / Ollama / DeepSeek)显式绑定;任意 OpenAI 兼容代理开箱即用。凭证
@@ -121,7 +127,8 @@ minijinja 驱动的模板引擎根据当前工作目录、语言与角色实时�
 - **SFTP 文件浏览器** —— 图形化文件树浏览和打开远程文件
 - **远程 code review** —— 远程 SSH 仓库上的 diff 查看器与 review 面板
 - **远程 Markdown 预览** —— 远程文件的渲染预览开关
-- **应用内图片查看器** —— 在终端中直接打开本地和远程图片(PNG/JPEG/GIF/SVG/WebP)
+- **应用内图片查看器** —— 在终端中直接打开本地和远程图片(PNG/JPEG/GIF/SVG/WebP),
+  支持缩放与双向滚动
 - **按窗口主题** —— 每个窗口独立主题,预览不干扰其他窗口
 - **SSE 流式输出** —— 与 Warp 第一方路径一致的增量 block 渲染
 - **18 个本地工具** —— shell / read / edit / search / mcp / drive docs / skills / ask,
@@ -139,7 +146,13 @@ minijinja 驱动的模板引擎根据当前工作目录、语言与角色实时�
 - **Vue SFC 支持** —— 注入高亮(JS/CSS/TS)与块级注释
 - **Onkey** —— 自定义键位的键盘重映射
 - **Prompt 缓存** —— Anthropic 请求带缓存断点,OpenAI 请求带稳定的缓存键
-- **OSC 8 超链接** —— 程序输出的链接文本保留目标地址,Cmd+点击打开
+- **OSC 8 超链接** —— 程序输出的链接文本保留目标地址,Cmd+点击打开;SSH 会话中
+  输出的 `file://` 链接打开远端文件
+- **原生字形绘制** —— 制表符、盲文与 Powerline 字形由终端自行绘制,表格与 TUI 的
+  单元格之间不再有缝隙;内置 Hack Nerd Font Mono,无需安装字体即可显示 TUI 文件图标
+- **本机语音输入** —— 基于 Candle 的 Whisper,音频留在你的机器上
+- **控制 CLI** —— `control actions` / `do` / `status` / `shot` 可对运行中的应用执行
+  动作、列出窗口/标签/窗格并保存截图(默认关闭;macOS 与 Linux)
 - **异步终端查找与历史排序** —— 搜索滚动缓冲区不阻塞界面;历史搜索按时间、
   会话与退出状态排序
 - **应用内检查更新** —— 从 GitHub Release 检查新版本
@@ -173,7 +186,7 @@ OpenWarp 想成为这样一款终端:
 | Debian / Ubuntu | `openwarp_<version>_amd64.deb` |
 | Fedora / RHEL 8+ | `openwarp-<version>.x86_64.rpm` |
 | Windows x64 | `OpenWarpSetup.exe` |
-| 无头 CLI(macOS / Linux,x86_64 + aarch64) | `openwarp-<os>-<arch>.tar.gz` |
+| 无头 CLI(macOS arm64;Linux x86_64 + aarch64) | `openwarp-<os>-<arch>.tar.gz` |
 
 - **AppImage**:`chmod +x OpenWarp-x86_64.AppImage && ./OpenWarp-x86_64.AppImage`
 - **deb / rpm**:`sudo apt install ./openwarp_*_amd64.deb` · `sudo dnf install ./openwarp-*.x86_64.rpm`
@@ -293,9 +306,9 @@ OpenWarp 的通知中心路由。
 如果你维护某个 CLI Agent 或终端周边工具,希望获得同样的一等公民集成,欢迎开
 issue —— 我们乐于接入更多伙伴。
 
-## 从 OpenWarp 或 Warp 迁移
+## 从 Zap 或 Warp 迁移
 
-如果你此前使用的是本项目的 **OpenWarp** 品牌版本,或从上游 **Warp** 迁移而来,请参阅
+如果你此前使用的是本项目的 **Zap** 品牌版本,或从上游 **Warp** 迁移而来,请参阅
 [docs/migrate-from-warp.md](docs/migrate-from-warp.md) 迁移你的设置。
 
 ## 路线图
