@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [v2026.12.09.1] — 2026-12-09
+
 - **File hyperlinks from remote programs open the remote file**: A `file://` hyperlink printed by a program in an SSH session, such as the file paths a coding agent prints, was handed to the local system. No such local file exists, so a click did nothing. The link now opens the file on the host, the same way a file-path link does.
 
 ## [v2026.12.08.1] — 2026-12-08
