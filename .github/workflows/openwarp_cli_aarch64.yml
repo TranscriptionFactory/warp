@@ -1,0 +1,105 @@
+# Builds the static aarch64 Linux CLI tarball for an existing release tag and
+# uploads it to that release.
+#
+# Run it when the release run for a tag stopped before its aarch64 CLI step.
+# The app downloads openwarp-linux-aarch64.tar.gz from the release when it
+# installs itself on an ARM Linux SSH host, so a release without that asset
+# cannot serve those hosts.
+#
+# The build steps mirror the aarch64 CLI steps of release_linux in
+# openwarp_release.yml. The source and the build scripts come from the tag.
+
+name: OpenWarp CLI aarch64 backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and upload to, for example v2026.12.09.1
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CHANNEL: oss
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  cli_aarch64:
+    name: Build CLI aarch64 (static musl) for ${{ inputs.tag }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          ref: ${{ inputs.tag }}
+
+      # The build takes about an hour, so a missing release fails here.
+      - name: Check that the release exists
+        run: gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          df -h /
+        shell: bash
+
+      - uses: ./.github/actions/prepare_environment
+        with:
+          target_os: linux
+          is_self_hosted: false
+          install_release_deps: true
+
+      - name: Install zig + cargo-zigbuild for the static musl build
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-unknown-linux-musl
+          # The host `strip` cannot read aarch64 ELF files; script/linux/bundle
+          # falls back to aarch64-linux-gnu-strip from this package.
+          sudo apt-get update
+          sudo apt-get -y install binutils-aarch64-linux-gnu
+          ZIG_VERSION="0.13.0"
+          ZIG_DIR="$HOME/.local/zig-${ZIG_VERSION}"
+          if [ ! -x "${ZIG_DIR}/zig" ]; then
+            mkdir -p "${ZIG_DIR}"
+            curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" \
+              | tar -xJ -C "${ZIG_DIR}" --strip-components=1
+          fi
+          echo "${ZIG_DIR}" >> "$GITHUB_PATH"
+          cargo install --locked cargo-zigbuild --version ^0.19
+        shell: bash
+
+      - name: Build CLI aarch64 (static musl via zigbuild)
+        id: bundle_cli_aarch64
+        run: |
+          script/bundle --channel "$CHANNEL" --arch aarch64 --artifact cli --packages none \
+            --target aarch64-unknown-linux-musl
+        shell: bash
+        env:
+          GIT_RELEASE_TAG: ${{ inputs.tag }}
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          USE_ZIGBUILD: "true"
+          PKG_CONFIG_ALLOW_CROSS: 1
+
+      - name: Package CLI tarball aarch64
+        run: |
+          cp "${{ steps.bundle_cli_aarch64.outputs.executable_path }}" openwarp-oss
+          tar czf openwarp-linux-aarch64.tar.gz \
+            openwarp-oss \
+            -C "$(dirname "${{ steps.bundle_cli_aarch64.outputs.bundled_resources_dir }}")" resources
+        shell: bash
+
+      - name: Upload tarball to the release
+        run: |
+          gh release upload "$RELEASE_TAG" openwarp-linux-aarch64.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --clobber
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
