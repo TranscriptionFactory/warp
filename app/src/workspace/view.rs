@@ -5161,11 +5161,18 @@ impl Workspace {
             return;
         }
 
+        // A cached copy of a remote file is a local file, even while the active session is the
+        // remote one it came from. The viewer panes stay empty for a remote session, so they
+        // get no session for these paths.
+        let viewer_session = if path.starts_with(crate::util::file::remote_file_cache_dir()) {
+            None
+        } else {
+            self.get_active_session(ctx)
+        };
+
         match target {
             FileTarget::MarkdownViewer(layout) => {
-                let session = self.get_active_session(ctx);
-
-                self.open_file_notebook(path.clone(), session, layout, ctx);
+                self.open_file_notebook(path.clone(), viewer_session, layout, ctx);
             }
             FileTarget::EnvEditor => {
                 let editor_value: Option<String> = self
@@ -5226,7 +5233,7 @@ impl Workspace {
             FileTarget::ImageViewer(_layout) => {
                 // Images always open in a new tab; see `insert_image_pane`. The layout
                 // carried by the target is intentionally ignored.
-                self.open_image(path.clone(), self.get_active_session(ctx), ctx);
+                self.open_image(path.clone(), viewer_session, ctx);
             }
             FileTarget::ExternalEditor(editor) => {
                 crate::util::file::open_file_path_with_editor(

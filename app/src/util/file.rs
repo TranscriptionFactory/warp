@@ -220,6 +220,12 @@ pub fn remote_path_is_dir(path: &Path, listing: &RemoteDirListing) -> bool {
     listing.entries.get(file_name).copied().unwrap_or(false)
 }
 
+
+/// The directory that holds local copies of files fetched from remote hosts.
+pub fn remote_file_cache_dir() -> PathBuf {
+    warp_core::paths::cache_dir().join("remote-files")
+}
+
 impl FilePathType {
     /// Given a path that we've identified the FilePathType of,
     /// returns the absolute path.

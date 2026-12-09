@@ -16988,9 +16988,7 @@ impl TerminalView {
                 }
             })
             .collect();
-        let mut local_path = warp_core::paths::cache_dir()
-            .join("remote-files")
-            .join(host_dir);
+        let mut local_path = crate::util::file::remote_file_cache_dir().join(host_dir);
         for component in remote_path.components() {
             if let std::path::Component::Normal(part) = component {
                 local_path.push(part);
