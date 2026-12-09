@@ -69,3 +69,32 @@ mod link_session_location {
         );
     }
 }
+
+#[cfg(all(
+    feature = "local_tty",
+    feature = "local_fs",
+    not(target_family = "wasm")
+))]
+mod file_url_path {
+    use std::path::PathBuf;
+
+    use super::super::file_url_path;
+
+    #[test]
+    fn hostname_is_dropped_and_escapes_are_decoded() {
+        assert_eq!(
+            file_url_path("file://devbox/home/me/my%20repo/src/main.rs"),
+            Some(PathBuf::from("/home/me/my repo/src/main.rs"))
+        );
+        assert_eq!(
+            file_url_path("file:///home/me/src/main.rs"),
+            Some(PathBuf::from("/home/me/src/main.rs"))
+        );
+    }
+
+    #[test]
+    fn other_uris_name_no_file() {
+        assert_eq!(file_url_path("https://example.com/main.rs"), None);
+        assert_eq!(file_url_path("/home/me/src/main.rs"), None);
+    }
+}

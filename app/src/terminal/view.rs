@@ -17234,7 +17234,8 @@ impl TerminalView {
                 ctx.open_url(&uri);
             }
             GridHighlightedLink::Hyperlink { link, uri } if link.contains(position) => {
-                self.open_hyperlink_uri(uri, ctx);
+                let (link, uri) = (link.clone(), uri.clone());
+                self.open_grid_hyperlink(&link, &uri, ctx);
             }
             _ => (),
         }
@@ -17243,6 +17244,33 @@ impl TerminalView {
             ctx.reset_cursor();
             ctx.notify();
         }
+    }
+
+    /// Opens an OSC 8 hyperlink in the grid. A `file://` URI in a remote location opens on
+    /// that host; every other URI goes to the local URL opener.
+    #[cfg_attr(
+        not(all(
+            feature = "local_tty",
+            feature = "local_fs",
+            not(target_family = "wasm")
+        )),
+        allow(unused_variables)
+    )]
+    fn open_grid_hyperlink(
+        &mut self,
+        link: &WithinModel<crate::terminal::model::grid::grid_handler::Link>,
+        uri: &str,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        #[cfg(all(
+            feature = "local_tty",
+            feature = "local_fs",
+            not(target_family = "wasm")
+        ))]
+        if self.open_remote_file_hyperlink(link, uri, ctx) {
+            return;
+        }
+        self.open_hyperlink_uri(uri, ctx);
     }
 
     /// Open an OSC 8 hyperlink URI. The URI comes from untrusted terminal

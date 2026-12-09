@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- **File hyperlinks from remote programs open the remote file**: A `file://` hyperlink printed by a program in an SSH session, such as the file paths a coding agent prints, was handed to the local system. No such local file exists, so a click did nothing. The link now opens the file on the host, the same way a file-path link does.
+
 ## [v2026.12.08.1] — 2026-12-08
 
 - **Image and markdown links open over SSH**: In a warpified SSH session, clicking a link to an image or markdown file fetched the file but then showed an empty pane. The fetched copy now opens in the image viewer or the markdown viewer.

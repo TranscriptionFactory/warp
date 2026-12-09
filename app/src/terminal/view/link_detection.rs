@@ -235,6 +235,22 @@ impl LinkSessionLocation {
     }
 }
 
+/// The path that a `file://` URI names on its host. `Url::to_file_path` rejects a URI that
+/// carries a hostname, which terminal programs add to say which machine holds the file.
+#[cfg(all(
+    feature = "local_tty",
+    feature = "local_fs",
+    not(target_family = "wasm")
+))]
+fn file_url_path(uri: &str) -> Option<PathBuf> {
+    let url = url::Url::parse(uri).ok()?;
+    if url.scheme() != "file" {
+        return None;
+    }
+    let path = urlencoding::decode(url.path()).ok()?;
+    Some(PathBuf::from(path.into_owned()))
+}
+
 #[derive(Clone, Debug)]
 pub struct RichContentLinkTooltipInfo {
     pub link: RichContentLink,
@@ -501,8 +517,8 @@ impl super::TerminalView {
                     .link_at_range(url, RespectObfuscatedSecrets::No);
                 ctx.open_url(&uri);
             }
-            GridHighlightedLink::Hyperlink { uri, .. } => {
-                self.open_hyperlink_uri(uri, ctx);
+            GridHighlightedLink::Hyperlink { link, uri } => {
+                self.open_grid_hyperlink(link, uri, ctx);
             }
         };
     }
@@ -685,6 +701,84 @@ impl super::TerminalView {
             .ssh_connection_info
             .as_ref()?;
         Some((ssh.host.clone()?, ssh.port.clone()))
+    }
+
+    /// Opens a `file://` hyperlink whose location is remote. The URI names a file on that
+    /// host, which the local URL opener cannot reach, so it opens the way a file-path link
+    /// in that location does. Returns `false`, doing nothing, for any other URI and for a
+    /// local location.
+    #[cfg(all(
+        feature = "local_tty",
+        feature = "local_fs",
+        not(target_family = "wasm")
+    ))]
+    pub(super) fn open_remote_file_hyperlink(
+        &mut self,
+        link: &WithinModel<Link>,
+        uri: &str,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        let Some(path) = file_url_path(uri) else {
+            return false;
+        };
+        let session_id = self.link_session_id(link);
+        match (self.link_location(link, ctx), session_id) {
+            (LinkSessionLocation::Local, _) => return false,
+            // The path is not validated: the host says whether it is a file or a directory.
+            (LinkSessionLocation::Remote(_), Some(remote_session_id)) => {
+                let resolved_path = path.clone();
+                let open_resolved = move |me: &mut Self, ctx: &mut ViewContext<Self>| {
+                    let exists = me
+                        .remote_resolved_paths
+                        .get(&(remote_session_id, resolved_path.clone()))
+                        .is_some_and(|entry| entry.is_dir.is_some());
+                    if exists {
+                        me.open_file_path(resolved_path, None, session_id, ctx);
+                    } else {
+                        me.show_error_toast(
+                            format!(
+                                "Could not open {}: not found on the remote host",
+                                resolved_path.display()
+                            ),
+                            ctx,
+                        );
+                    }
+                };
+                if !self.resolve_remote_paths(
+                    remote_session_id,
+                    vec![path.clone()],
+                    ctx,
+                    open_resolved,
+                ) {
+                    self.show_error_toast(
+                        format!(
+                            "Could not open {}: the remote server is not connected",
+                            path.display()
+                        ),
+                        ctx,
+                    );
+                }
+            }
+            (LinkSessionLocation::RemoteOverScpNoCwd, _) => {
+                if let Some((host, port)) = self.plain_ssh_scp_target(link, ctx) {
+                    self.fetch_and_open_over_scp(host, port, &path, None, ctx);
+                }
+            }
+            (LinkSessionLocation::RemoteOverScp, _) => {
+                self.open_file_path(path, None, session_id, ctx);
+            }
+            (LinkSessionLocation::RemoteUnavailable, _)
+            | (LinkSessionLocation::Remote(_), None) => {
+                self.show_error_toast(
+                    format!(
+                        "Could not open {}: the remote host of this session is not reachable",
+                        path.display()
+                    ),
+                    ctx,
+                );
+            }
+        }
+        true
     }
 
     /// OpenWarp:取得远端会话某个 cwd 的目录列表。
