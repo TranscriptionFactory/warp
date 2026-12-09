@@ -288,7 +288,8 @@ jobs:
     # 用 22.04 (glibc 2.35) 而不是 ubuntu-latest (24.04, glibc 2.39),
     # AppImage 用 host glibc 链接,22.04 产物能在更多旧发行版上跑
     # (Debian 11 / Ubuntu 20.04 + 等)。
-    timeout-minutes: 180
+    # musl CLI 交叉编译耗时高,这里放宽到 GitHub-hosted job 6h 执行上限。
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
