@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [v2026.12.08.1] — 2026-12-08
+
+- **Image and markdown links open over SSH**: In a warpified SSH session, clicking a link to an image or markdown file fetched the file but then showed an empty pane. The fetched copy now opens in the image viewer or the markdown viewer.
+- **Auto-Warpify no longer stalls other terminals**: The Auto-Warpify snippet in bash and zsh rc files now ends its escape sequence with `ESC \` instead of the raw `0x9C` byte, which other terminals do not treat as a terminator and which could freeze their output.
+
 ## [v2026.12.03.1] — 2026-12-03
 
 - **Zoom and scroll images**: The image lightbox and the image file pane can now zoom in and out and scroll in both directions, so large images are no longer limited to the fitted view.
