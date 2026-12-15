@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [v2026.12.14.1] — 2026-12-14
+
+- **Image support is advertised to agents over SSH**: Coding agents such as Codex draw inline images only when `KITTY_WINDOW_ID` is in their environment. A local shell had the variable, but a shell opened through the SSH wrapper did not, so an agent on the host fell back to text. The SSH wrapper now sets the variable on the host.
+
 ## [v2026.12.09.1] — 2026-12-09
 
 - **File hyperlinks from remote programs open the remote file**: A `file://` hyperlink printed by a program in an SSH session, such as the file paths a coding agent prints, was handed to the local system. No such local file exists, so a click did nothing. The link now opens the file on the host, the same way a file-path link does.
