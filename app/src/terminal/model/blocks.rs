@@ -723,6 +723,7 @@ impl BlockList {
                                 block,
                                 BootstrapStage::RestoreBlocks,
                                 &mut processor,
+                                false,
                             );
                         } else {
                             log::warn!(
@@ -757,7 +758,12 @@ impl BlockList {
 
         for block in completed_blocks {
             if block.start_ts.is_some() && block.completed_ts.is_some() {
-                self.restore_block(block, BootstrapStage::PostBootstrapPrecmd, &mut processor);
+                self.restore_block(
+                    block,
+                    BootstrapStage::PostBootstrapPrecmd,
+                    &mut processor,
+                    false,
+                );
             } else {
                 log::warn!("A non-active scrollback block was either not started or not completed");
             }
@@ -770,6 +776,7 @@ impl BlockList {
             active_block,
             BootstrapStage::PostBootstrapPrecmd,
             &mut processor,
+            false,
         );
     }
 
@@ -790,7 +797,12 @@ impl BlockList {
             }
             if block.start_ts.is_some() && block.completed_ts.is_some() {
                 self.finish_active_block_before_followup_append();
-                self.restore_block(block, BootstrapStage::PostBootstrapPrecmd, &mut processor);
+                self.restore_block(
+                    block,
+                    BootstrapStage::PostBootstrapPrecmd,
+                    &mut processor,
+                    false,
+                );
             } else {
                 log::warn!("A non-active follow-up scrollback block was either not started or not completed");
             }
@@ -803,6 +815,7 @@ impl BlockList {
                 active_block,
                 BootstrapStage::PostBootstrapPrecmd,
                 &mut processor,
+                false,
             );
         }
     }
@@ -2875,8 +2888,7 @@ impl BlockList {
     pub fn insert_restored_block(&mut self, block: &SerializedBlock) {
         let did_active_block_receive_precmd = self.active_block().has_received_precmd();
         let mut processor = Processor::new();
-        self.restore_block(block, BootstrapStage::PostBootstrapPrecmd, &mut processor);
-        self.active_block_mut().mark_restored_after_bootstrap();
+        self.restore_block(block, BootstrapStage::PostBootstrapPrecmd, &mut processor, true);
         // restore_block consumed the previous active block and made the restored
         // block the new active (finished) block. Create a fresh active block so
         // the terminal can continue accepting input.
@@ -3136,6 +3148,7 @@ impl BlockList {
         block: &SerializedBlock,
         bootstrap_stage: BootstrapStage,
         processor: &mut Processor,
+        restored_after_bootstrap: bool,
     ) {
         let prompt_metadata = PromptMetadata {
             pwd: block.pwd.clone(),
@@ -3159,6 +3172,9 @@ impl BlockList {
             Some(prompt_metadata),
             block.is_local,
         );
+        if restored_after_bootstrap {
+            self.active_block_mut().mark_restored_after_bootstrap();
+        }
         if let Some(shell_host) = &block.shell_host {
             self.active_block_mut().set_shell_host(shell_host.clone());
         }
