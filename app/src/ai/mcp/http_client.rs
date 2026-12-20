@@ -12,7 +12,9 @@ use reqwest::dns::Resolve;
 use reqwest::dns::Resolving;
 use reqwest::header::HeaderMap;
 
-type ReqwestHttpTransport = rmcp::transport::StreamableHttpClientTransport<reqwest::Client>;
+use super::bounded_http_client::BoundedHttpClient;
+
+pub(super) type ReqwestHttpTransport = rmcp::transport::StreamableHttpClientTransport<BoundedHttpClient>;
 
 /// Matches the timeout rmcp's own default auth client uses, so injecting ours does not
 /// silently change timeout behaviour.

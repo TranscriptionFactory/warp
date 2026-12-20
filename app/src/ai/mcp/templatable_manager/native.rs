@@ -10,7 +10,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::{collections::HashMap, future::Future};
 
-use crate::ai::mcp::http_client::build_client_with_headers;
+use crate::ai::mcp::bounded_http_client::BoundedHttpClient;
+use crate::ai::mcp::http_client::{build_client_with_headers, ReqwestHttpTransport};
 use crate::ai::mcp::templatable::GalleryData;
 use crate::ai::mcp::templatable_manager::FigmaMcpStatus;
 use crate::ai::mcp::{
@@ -1705,7 +1706,6 @@ impl TemplatableMCPServerManager {
     }
 }
 
-type ReqwestHttpTransport = rmcp::transport::StreamableHttpClientTransport<reqwest::Client>;
 type ReqwestSseTransport = rmcp::transport::SseClientTransport<reqwest::Client>;
 
 /// Spawns a new MCP server from a given [`TransportType`].
@@ -1855,19 +1855,17 @@ async fn spawn_server(
                 }
                 Ok(Transport::Http(None)) => {
                     logger.log("[info] MCP: Using Streaming HTTP transport".to_string());
-                    let transport = if headers.is_empty() {
-                        rmcp::transport::StreamableHttpClientTransport::from_uri(
-                            sse_server.url.clone(),
-                        )
+                    let client = if headers.is_empty() {
+                        reqwest::Client::new()
                     } else {
-                        let client = build_client_with_headers(&headers)?;
-                        rmcp::transport::StreamableHttpClientTransport::with_client(
-                            client,
-                            rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig::with_uri(
-                                sse_server.url.clone(),
-                            ),
-                        )
+                        build_client_with_headers(&headers)?
                     };
+                    let transport = rmcp::transport::StreamableHttpClientTransport::with_client(
+                        BoundedHttpClient::new(client),
+                        rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig::with_uri(
+                            sse_server.url.clone(),
+                        ),
+                    );
                     let transport = TransportLoggingWrapper {
                         transport,
                         logger: logger.clone(),
@@ -1969,7 +1967,7 @@ async fn spawn_server(
 /// The transport to use for MCP.
 enum Transport {
     /// The HTTP transport, with an optional authenticated client.
-    Http(Option<rmcp::transport::auth::AuthClient<reqwest::Client>>),
+    Http(Option<rmcp::transport::auth::AuthClient<BoundedHttpClient>>),
     /// The SSE transport, with an optional authenticated client.
     Sse(Option<rmcp::transport::auth::AuthClient<reqwest::Client>>),
 }
@@ -2010,7 +2008,10 @@ async fn determine_transport(
                 .await
                 .map_err(rmcp::RmcpError::transport_creation::<ReqwestHttpTransport>)?;
             let transport = match send_initialize_request(url, headers, Some(&client)).await? {
-                StatusCode::OK => Ok(Transport::Http(Some(client))),
+                StatusCode::OK => Ok(Transport::Http(Some(rmcp::transport::auth::AuthClient {
+                    http_client: BoundedHttpClient::new(client.http_client),
+                    auth_manager: client.auth_manager,
+                }))),
                 StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => {
                     Ok(Transport::Sse(Some(client)))
                 }

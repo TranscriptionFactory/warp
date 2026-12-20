@@ -283,6 +283,7 @@ rmcp = { workspace = true, features = [
     "transport-sse-client-reqwest",
     "transport-child-process",
 ] }
+sse-stream = "0.2"
 notify-debouncer-full.workspace = true
 rquickjs = { workspace = true, optional = true }
 rustls.workspace = true
