@@ -2876,6 +2876,7 @@ impl BlockList {
         let did_active_block_receive_precmd = self.active_block().has_received_precmd();
         let mut processor = Processor::new();
         self.restore_block(block, BootstrapStage::PostBootstrapPrecmd, &mut processor);
+        self.active_block_mut().mark_restored_after_bootstrap();
         // restore_block consumed the previous active block and made the restored
         // block the new active (finished) block. Create a fresh active block so
         // the terminal can continue accepting input.
