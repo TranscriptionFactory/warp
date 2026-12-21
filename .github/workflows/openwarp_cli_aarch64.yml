@@ -6,7 +6,7 @@
 # installs itself on an ARM Linux SSH host, so a release without that asset
 # cannot serve those hosts.
 #
-# The build steps mirror the aarch64 CLI steps of release_linux in
+# The build steps mirror the aarch64 entry of release_linux_cli in
 # openwarp_release.yml. The source and the build scripts come from the tag.
 
 name: OpenWarp CLI aarch64 backfill

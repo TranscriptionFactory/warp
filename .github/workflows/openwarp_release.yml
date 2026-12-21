@@ -12,7 +12,7 @@
 # - 复用 ./.github/actions/{prepare_environment,get_channel_config}
 #
 # 流水线结构(先打包后发布,避免出现空 Release):
-#   prepare_metadata → release_{macos,windows,linux} (上传成 workflow artifact)
+#   prepare_metadata → release_{macos,macos_cli,windows,linux,linux_cli} (上传成 workflow artifact)
 #                    → publish_release (全部 build 成功后下载 artifact 并创建 Release)
 # 任意 build job 失败 → publish_release 因 needs 跳过 → 不会留下没有安装包的 Release。
 
@@ -218,6 +218,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The CLI tarball uses the release-cli profile, so its compile shares nothing
+  # with the DMG build. It runs in its own job, in parallel with release_macos.
+  release_macos_cli:
+    name: Build CLI (macOS ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    needs: prepare_metadata
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            runner: macos-26 # Pro standard arm64 (M2 Pro)
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          ref: ${{ needs.prepare_metadata.outputs.release_branch }}
+
+      - uses: ./.github/actions/prepare_environment
+        with:
+          target_os: macos
+          cache_key: macos-cli-${{ matrix.arch }}
+          is_self_hosted: false
+          install_release_deps: true
+
+      - name: Ensure rust target is installed
+        run: rustup target add ${{ matrix.arch }}-apple-darwin
+        shell: bash
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version: stable
+
       - name: Build CLI
         id: bundle_cli
         run: |
@@ -288,18 +322,17 @@ jobs:
     # 用 22.04 (glibc 2.35) 而不是 ubuntu-latest (24.04, glibc 2.39),
     # AppImage 用 host glibc 链接,22.04 产物能在更多旧发行版上跑
     # (Debian 11 / Ubuntu 20.04 + 等)。
-    # musl CLI 交叉编译耗时高,这里放宽到 GitHub-hosted job 6h 执行上限。
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           ref: ${{ needs.prepare_metadata.outputs.release_branch }}
 
-      # GitHub-hosted ubuntu runner 的 / 余量有限,而本 job 先后在同一磁盘产出
-      # release-lto(GUI/AppImage/deb/rpm/arch)与 release-cli(musl CLI)两份完整
-      # target,叠加 cargo registry / docker 镜像 / zig 工具链后会撑爆磁盘,musl CLI
-      # 步骤报 "No space left on device"(见 run 27593938453)。先删掉与本构建无关的
-      # 预装工具链(Android SDK / .NET / GHC / CodeQL / Swift),腾出 ~25GB。
+      # The / partition of a GitHub-hosted ubuntu runner has little free space.
+      # A full release target plus the cargo registry and docker images can fill
+      # it ("No space left on device", run 27593938453). Removing preinstalled
+      # toolchains that the build does not use (Android SDK / .NET / GHC /
+      # CodeQL / Swift) frees about 25GB.
       - name: Free up disk space
         shell: bash
         run: |
@@ -438,14 +471,42 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # release-lto 产物(GUI/deb/rpm/arch)已由上一步 "Upload package artifacts"
-      # 上传为 workflow artifact,本地不再需要;下面的 musl CLI 走独立的 release-cli
-      # profile,删掉 release-lto 给它腾磁盘,避免 "No space left on device"。
-      - name: Reclaim disk before musl CLI build
+  # The static musl CLI tarballs use the release-cli profile and their own
+  # targets, so their compiles share nothing with the AppImage build. Each arch
+  # runs in its own job, in parallel with release_linux.
+  release_linux_cli:
+    name: Build CLI (Linux ${{ matrix.arch }})
+    runs-on: ubuntu-22.04
+    needs: prepare_metadata
+    # The musl cross-compile is slow; allow the 6h GitHub-hosted job limit.
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          ref: ${{ needs.prepare_metadata.outputs.release_branch }}
+
+      # The same disk limit as in release_linux: a release-cli target plus the
+      # cargo registry and the zig toolchain can fill /.
+      - name: Free up disk space
         shell: bash
         run: |
-          rm -rf target/release-lto
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift || true
           df -h /
+
+      - uses: ./.github/actions/prepare_environment
+        with:
+          target_os: linux
+          is_self_hosted: false
+          install_release_deps: true
 
       # CLI/remote-server tarball 用静态 musl 链接,产物不依赖宿主 glibc,
       # 可在任意 Linux x86_64 主机(含 CentOS 7 / Amazon Linux 2 等旧 glibc
@@ -461,15 +522,13 @@ jobs:
       - name: Install zig + cargo-zigbuild for static musl CLI build
         run: |
           set -euo pipefail
-          rustup target add x86_64-unknown-linux-musl
-          # 同时装 aarch64 musl 目标:zigbuild 在 x86_64 runner 上交叉编译出
-          # 静态 aarch64 CLI tarball,给 ARM Linux 远端(Graviton/Ampere/RPi 等)
-          # 用于 SSH remote-server 安装。原仅有 x86_64,所有 ARM 远端 404。
-          rustup target add aarch64-unknown-linux-musl
+          rustup target add ${{ matrix.target }}
           # aarch64 交叉 strip 兜底:host binutils 的 `strip` 认不出 aarch64
           # ELF,`script/linux/bundle` 优先找 llvm-strip,镜像里没有时回落到
           # 这里装的 binutils-aarch64-linux-gnu(aarch64-linux-gnu-strip)。
-          sudo apt-get -y install binutils-aarch64-linux-gnu
+          if [ "${{ matrix.arch }}" = aarch64 ]; then
+            sudo apt-get -y install binutils-aarch64-linux-gnu
+          fi
           # zig:用官方预编译 tarball,固定版本以保证构建可复现。
           # 0.13.0 与 cargo-zigbuild >= 0.19 兼容。
           ZIG_VERSION="0.13.0"
@@ -487,8 +546,8 @@ jobs:
       - name: Build CLI (static musl via zigbuild)
         id: bundle_cli
         run: |
-          script/bundle --channel "$CHANNEL" --arch x86_64 --artifact cli --packages none \
-            --target x86_64-unknown-linux-musl
+          script/bundle --channel "$CHANNEL" --arch ${{ matrix.arch }} --artifact cli --packages none \
+            --target ${{ matrix.target }}
         shell: bash
         env:
           GIT_RELEASE_TAG: ${{ needs.prepare_metadata.outputs.release_tag }}
@@ -505,7 +564,7 @@ jobs:
       - name: Package CLI tarball
         run: |
           cp "${{ steps.bundle_cli.outputs.executable_path }}" openwarp-oss
-          tar czf openwarp-linux-x86_64.tar.gz \
+          tar czf openwarp-linux-${{ matrix.arch }}.tar.gz \
             openwarp-oss \
             -C "$(dirname "${{ steps.bundle_cli.outputs.bundled_resources_dir }}")" resources
         shell: bash
@@ -513,40 +572,8 @@ jobs:
       - name: Upload CLI artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: openwarp-cli-linux-x86_64
-          path: openwarp-linux-x86_64.tar.gz
-          if-no-files-found: error
-          retention-days: 7
-
-      # aarch64 CLI:同一台 x86_64 runner 上用 zigbuild 交叉编译,
-      # 复用上面装好的 zig + cargo-zigbuild。产出 openwarp-linux-aarch64.tar.gz,
-      # SSH remote-server 安装到 ARM Linux 远端(Graviton/Ampere/RPi 等)时
-      # ssh_transport.rs 会按 uname -m=aarch64 拼出这个文件名。
-      - name: Build CLI aarch64 (static musl via zigbuild)
-        id: bundle_cli_aarch64
-        run: |
-          script/bundle --channel "$CHANNEL" --arch aarch64 --artifact cli --packages none \
-            --target aarch64-unknown-linux-musl
-        shell: bash
-        env:
-          GIT_RELEASE_TAG: ${{ needs.prepare_metadata.outputs.release_tag }}
-          APPIMAGE_EXTRACT_AND_RUN: 1
-          USE_ZIGBUILD: "true"
-          PKG_CONFIG_ALLOW_CROSS: 1
-
-      - name: Package CLI tarball aarch64
-        run: |
-          cp "${{ steps.bundle_cli_aarch64.outputs.executable_path }}" openwarp-oss
-          tar czf openwarp-linux-aarch64.tar.gz \
-            openwarp-oss \
-            -C "$(dirname "${{ steps.bundle_cli_aarch64.outputs.bundled_resources_dir }}")" resources
-        shell: bash
-
-      - name: Upload CLI artifact aarch64
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: openwarp-cli-linux-aarch64
-          path: openwarp-linux-aarch64.tar.gz
+          name: openwarp-cli-linux-${{ matrix.arch }}
+          path: openwarp-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -557,8 +584,10 @@ jobs:
     needs:
       - prepare_metadata
       - release_macos
+      - release_macos_cli
       - release_windows
       - release_linux
+      - release_linux_cli
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

@@ -493,13 +493,13 @@ debug-assertions = true
 inherits = "release-lto-debug_assertions"
 
 # A profile tuned for the `oz` CLI tarball. The CLI is shipped over the network
-# and run headlessly, so we trade some compile time and a small amount of
-# runtime perf for a smaller binary by mirroring the size-leaning settings used
-# by `release-wasm`.
+# and run headlessly, so we trade a small amount of runtime perf for a smaller
+# binary with `opt-level = "s"`. It keeps the default codegen units, so the
+# large app crate compiles on several cores; `codegen-units = 1` would compile
+# it on one core and make the release build much slower.
 [profile.release-cli]
 inherits = "release-lto"
 opt-level = "s"
-codegen-units = 1
 
 # A custom CLI release-like profile that forces debug assertions on, used for
 # dev/local channel CLI bundles.
