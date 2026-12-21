@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [v2026.12.21.1] — 2026-12-21
+
+- **The CLI agent window keeps its size**: The floating CLI agent window went back to its default size for each new conversation. It now keeps the size you set, in the same window and after a restart.
+- **Clicks pass through inline images**: An inline image drawn over the terminal stopped mouse clicks from reaching the terminal cells under it. Clicks on an image now go to the terminal.
+- **Bash prompt hooks no longer hide the next command**: A hook added to `PROMPT_COMMAND` after Warp's own hook, for example `PROMPT_COMMAND+=(':')`, cleared the flag that tells Warp a new command starts. Warp then did not see the next command start. The flag now stays set through other prompt hooks.
+- **MCP tool results keep structured content**: An MCP tool can return a `structuredContent` JSON object in addition to its text. The agent dropped that object, so it could miss record IDs that it needed for follow-up calls. The agent now receives the JSON with the tool result.
+- **Restored conversations no longer repeat old commands**: When a conversation was restored, its saved commands counted as new finished commands. Later prompts could then attach the same command output to the agent again, and a shared session sent the restored history as new scrollback. Restored commands are now marked as history.
+- **Security fixes**: Responses and SSE events from MCP Streamable HTTP servers are capped at 16 MiB, so a malicious server cannot use all memory (RUSTSEC-2026-0462). Dependencies with RustSec advisories, including `h2`, `tokio`, `url`, `crossbeam-epoch` and `zstd`, are updated. TLS connections always offer the post-quantum key exchange `X25519MLKEM768` first.
+
 ## [v2026.12.14.1] — 2026-12-14
 
 - **Image support is advertised to agents over SSH**: Coding agents such as Codex draw inline images only when `KITTY_WINDOW_ID` is in their environment. A local shell had the variable, but a shell opened through the SSH wrapper did not, so an agent on the host fell back to text. The SSH wrapper now sets the variable on the host.
