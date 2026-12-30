@@ -82,9 +82,9 @@ fn build_oneshot_request(
         }
     }
 
-    // OpenCode Go 缺 `x-opencode-session` 会 400;one-shot 无会话 → 每次新 UUID。
+    // 部分 provider 缺会话 ID header 会 400;one-shot 无会话 → 每次新 UUID。
     let headers =
-        chat_stream::with_opencode_session_header(&cfg.base_url, cfg.extra_headers.clone(), None);
+        chat_stream::with_session_header(&cfg.base_url, cfg.extra_headers.clone(), None);
     if !headers.is_empty() {
         chat_opts = chat_opts.with_extra_headers(headers);
     }

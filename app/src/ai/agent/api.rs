@@ -112,7 +112,7 @@ pub struct RequestParams {
     pub ask_user_question_enabled: bool,
     pub research_agent_enabled: bool,
     pub supported_tools_override: Option<Vec<warp_multi_agent_api::ToolType>>,
-    /// OpenWarp BYOP 专用:本地会话 id,只用于 request-readiness 诊断日志。
+    /// OpenWarp BYOP 专用:本地会话 id,用于会话 ID header 与 request-readiness 诊断日志。
     pub byop_conversation_id: Option<AIConversationId>,
     /// OpenWarp BYOP 专用:单次请求内的非持久诊断关联 id。
     pub byop_readiness_attempt_id: Option<String>,
