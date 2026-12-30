@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [v2026.12.30.1] — 2026-12-30
+
+- **CommandCode works again**: CommandCode now rejects requests that have no session ID (`400 session_id_required`). Warp now sends a `CommandCode-Session-Id` header, with one ID for each conversation. OpenCode requests also use one ID for each conversation; before, each request had a new ID.
+- **Prompt cache key for your own API keys**: Warp did not send `prompt_cache_key` when you used your own API key. OpenAI, Azure, OpenRouter, Venice and OpenCode now receive one key for each conversation, which helps them reuse cached prompts.
+- **Extra Headers inputs are clearer**: In the provider settings, a long header value could show outside its input box. The text now stays inside the box, and the placeholders show which box takes the name and which takes the value.
+
 ## [v2026.12.21.1] — 2026-12-21
 
 - **The CLI agent window keeps its size**: The floating CLI agent window went back to its default size for each new conversation. It now keeps the size you set, in the same window and after a restart.
