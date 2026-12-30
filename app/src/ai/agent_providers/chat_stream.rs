@@ -3415,6 +3415,7 @@ pub async fn generate_byop_output(
         .as_ref()
         .map(|t| t.as_str().to_string())
         .unwrap_or_default();
+    // 会话 ID header 与 prompt_cache_key 共用本地会话 ID;`conversation_id` 仅供 StreamInit 回传。
     let session_id = params.byop_conversation_id.map(|id| id.to_string());
     let extra_headers = with_session_header(&base_url, extra_headers, session_id.as_deref());
     let chat_opts = build_chat_options(
@@ -3423,11 +3424,7 @@ pub async fn generate_byop_output(
         &model_id,
         reasoning_effort,
         extra_headers,
-        if conversation_id.is_empty() {
-            None
-        } else {
-            Some(conversation_id.as_str())
-        },
+        session_id.as_deref(),
     );
     let client = build_client(api_type, &base_url, api_key);
     let request_id = Uuid::new_v4().to_string();
