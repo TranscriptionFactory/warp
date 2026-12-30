@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use settings::Setting;
 use warpui::elements::{
-    ChildView, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, MainAxisAlignment,
+    ChildView, Clipped, Container, CornerRadius, CrossAxisAlignment, Expanded, Flex, MainAxisAlignment,
     MouseStateHandle, ParentElement, Radius, Text, Wrap,
 };
 use warpui::ui_components::{
@@ -512,7 +512,7 @@ impl AgentProvidersWidget {
             let appearance = Appearance::handle(ctx).as_ref(ctx);
             let options = single_line_editor_options(appearance, false);
             let mut editor = EditorView::single_line(options, ctx);
-            editor.set_placeholder_text("x-portkey-provider", ctx);
+            editor.set_placeholder_text("Header name (no quotes)", ctx);
             if !initial_key.is_empty() {
                 editor.set_buffer_text(&initial_key, ctx);
             }
@@ -524,7 +524,7 @@ impl AgentProvidersWidget {
             let appearance = Appearance::handle(ctx).as_ref(ctx);
             let options = single_line_editor_options(appearance, false);
             let mut editor = EditorView::single_line(options, ctx);
-            editor.set_placeholder_text("openai", ctx);
+            editor.set_placeholder_text("Value (no quotes)", ctx);
             if !initial_value.is_empty() {
                 editor.set_buffer_text(&initial_value, ctx);
             }
@@ -1194,23 +1194,28 @@ impl AgentProvidersWidget {
                 },
                 appearance,
             );
+            // 单行编辑器会横向滚动但自身不裁剪,长 value 必须 `Clipped` 才不会画到框外。
             let header_row = Flex::row()
                 .with_cross_axis_alignment(CrossAxisAlignment::Center)
                 .with_child(
                     Expanded::new(
                         1.,
-                        Container::new(ChildView::new(&h_row.key_editor).finish())
-                            .with_margin_right(MODEL_ROW_GAP)
-                            .finish(),
+                        Container::new(
+                            Clipped::new(ChildView::new(&h_row.key_editor).finish()).finish(),
+                        )
+                        .with_margin_right(MODEL_ROW_GAP)
+                        .finish(),
                     )
                     .finish(),
                 )
                 .with_child(
                     Expanded::new(
                         1.,
-                        Container::new(ChildView::new(&h_row.val_editor).finish())
-                            .with_margin_right(MODEL_ROW_GAP)
-                            .finish(),
+                        Container::new(
+                            Clipped::new(ChildView::new(&h_row.val_editor).finish()).finish(),
+                        )
+                        .with_margin_right(MODEL_ROW_GAP)
+                        .finish(),
                     )
                     .finish(),
                 )
